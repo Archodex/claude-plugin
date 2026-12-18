@@ -1,6 +1,6 @@
 {
   "name": "archodex",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Observe Claude Code Cloud process and AWS activity locally, query it with Archodex, and optionally export traces.",
   "author": {
     "name": "Archodex"
