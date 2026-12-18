@@ -6,24 +6,26 @@ Enter `Archodex/claude-plugin`, sync and add **Archodex**. Select **Connect** an
 address. The plugin starts a local worker with the session. Ask Claude to query recent activity or filter by process,
 service, operation, or time.
 
-Activity is stored in a bounded local trace file and can disappear with the Cloud environment. The query tool returns
-selected activity metadata to Claude. Raw prompts, command arguments, request bodies, headers, and credentials are
-excluded. Observed identities and outcomes are reported when available. Unobserved identities remain unknown.
+## What gets recorded
 
-Export is off by default. Ask Claude to open Archodex export settings to configure an HTTPS OTLP destination and
-optional headers. The worker obtains settings on its next activation and sends new traces directly to that destination.
-Disable export in the settings or disable the plugin to stop collection in future sessions.
+**Version 0.1.11 adds conversation content.** A supported worker records Messages API inputs, system instructions,
+assistant outputs, tool arguments and results alongside process and AWS activity. These can include sensitive data,
+including secrets pasted into a conversation or printed by a tool. The model profile excludes authentication
+headers. It applies the agent's content limits, including truncation of oversized history and omission of inline
+binary data. Traces are stored in a bounded local file and can disappear with the environment.
 
-## Claude Messages
+Ask Claude to use `query_activity` with service `anthropic`. For the conversation fields, request
+`include_content: true` and limit the number of results. This sends the selected content back to Claude. A query
+can itself add new model calls. The worker currently knows the verified Linux x86_64 Claude 2.1.353 executable.
+If the build differs, check the startup tags before relying on model traces.
 
-Ask Claude to query Archodex activity with service `anthropic`. On supported Linux x86_64 builds the plugin attaches at
-startup and checks again before the prompt. The local results include the Messages route template, response status,
-process ID, prompt and request numbers. A response status marks the start of a response. The Stop hook indicates that
-Claude finished replying. The query itself can add a new model request.
+## Direct export
 
-This preview recognizes the verified Claude Code 2.1.353 runtime. Check `status.messages` for probe availability. An
-unsupported runtime leaves process and AWS observation available. Model request metadata stays local, including when
-process and AWS export is enabled. No conversation text or thread identifiers are recorded.
+Export is off by default. **A configured OTLP destination receives conversation content too.** Only use a
+destination authorized to hold that data. Ask Claude to open Archodex export settings, then configure your HTTPS
+OTLP endpoint and optional ingestion headers in the browser. New workers send the same model spans they record
+locally directly to that endpoint. Disable export in the settings and end existing tasks to stop delivery.
+Disable the plugin to stop recording in new tasks.
 
 ## Installation check
 

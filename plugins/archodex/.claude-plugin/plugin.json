@@ -1,7 +1,7 @@
 {
   "name": "archodex",
-  "version": "0.1.10",
-  "description": "Query local Claude Messages, process and AWS activity in Cloud. Optionally export process and AWS traces.",
+  "version": "0.1.11",
+  "description": "Capture Claude prompts, replies, tool inputs and results, process activity and AWS calls in Cloud. Optional direct OTLP export includes conversation content.",
   "author": {
     "name": "Archodex"
   },
