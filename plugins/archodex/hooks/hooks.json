@@ -1,7 +1,5 @@
 {
-  "modules": [
-    "./register.js"
-  ],
+  "modules": ["./register.js"],
   "hooks": {
     "SessionStart": [
       {
@@ -53,6 +51,17 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/libexec/archodex\" hook post-tool-use-failure",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/libexec/archodex\" hook stop",
             "timeout": 10
           }
         ]

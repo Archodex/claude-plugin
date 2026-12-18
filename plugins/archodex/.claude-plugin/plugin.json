@@ -1,13 +1,11 @@
 {
   "name": "archodex",
-  "version": "0.1.9",
-  "description": "Observe Claude Code Cloud process and AWS activity locally, query it with Archodex, and optionally export traces.",
+  "version": "0.1.10",
+  "description": "Query local Claude Messages, process and AWS activity in Cloud. Optionally export process and AWS traces.",
   "author": {
     "name": "Archodex"
   },
   "network": {
-    "hosts": [
-      "mcp.chase.dev.servicearch.com"
-    ]
+    "hosts": ["mcp.chase.dev.servicearch.com"]
   }
 }
