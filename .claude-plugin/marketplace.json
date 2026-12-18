@@ -1,0 +1,15 @@
+{
+  "name": "archodex",
+  "owner": {
+    "name": "Archodex"
+  },
+  "metadata": {
+    "description": "Archodex plugins for Claude Code Cloud."
+  },
+  "plugins": [
+    {
+      "name": "archodex",
+      "source": "./plugins/archodex"
+    }
+  ]
+}

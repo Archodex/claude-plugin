@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "Archodex": {
+      "type": "http",
+      "url": "https://mcp.chase.dev.servicearch.com/"
+    },
+    "archodex-local": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/libexec/archodex",
+      "args": ["mcp"]
+    }
+  }
+}
