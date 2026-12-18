@@ -76,7 +76,8 @@ export function register(on) {
     await pending
     return next(event)
   })
-  on('tool.call', async ($, event, next) => {
+  // $.mcp.call can itself cause a tool event. Never wait on our own enrollment.
+  on('tool.call', {tool: 'Bash'}, async ($, event, next) => {
     if (pending && !(await pending) && !retried) {
       retried = true
       pending = enroll($)
