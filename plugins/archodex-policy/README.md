@@ -18,6 +18,12 @@ to read the current rules, propose the access needed for the task and explain
 why. Review the Dogwood translation, exact rules and requested duration on the
 signed-in owner page. Approve or deny with feedback.
 
+In the link experiment, Claude shows a review link and waits up to 45
+seconds by default. The link alone grants no access. If the wait ends
+first, ask Claude to check that same review after you decide. Native URL
+review remains available on request and requires returning to Claude to
+continue. Only a verified worker receipt activates a temporary grant.
+
 Temporary rules cover all matching requests in this conversation until the
 requested interval from approval expires or the standing policy changes.
 Standing prohibitions still apply. A standing approval replaces the entire
