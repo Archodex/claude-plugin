@@ -8,7 +8,7 @@ service, operation, or time.
 
 ## What gets recorded
 
-**Version 0.1.13 includes conversation content.** A supported worker records Messages API inputs, system instructions,
+**Version 0.1.14 includes conversation content and attributed tool activity.** A supported worker records Messages API inputs, system instructions,
 assistant outputs, tool arguments and results alongside process and AWS activity. These can include sensitive data,
 including secrets pasted into a conversation or printed by a tool. The model profile excludes authentication
 headers. It applies the agent's content limits, including truncation of oversized history and omission of inline
@@ -17,7 +17,11 @@ binary data. Traces are stored in a bounded local file and can disappear with th
 Ask Claude to use `query_activity` with service `anthropic`. For the conversation fields, request
 `include_content: true` and limit the number of results. This sends the selected content back to Claude. A query
 can itself add new model calls. The worker currently knows the verified Linux x86_64 Claude 2.1.353 executable.
-If the build differs, check the startup tags before relying on model traces.
+If the build differs, check the worker's readiness before relying on model traces.
+
+The agent follows the usual Claude session, tool call and process hierarchy. A matched AWS request appears under the
+process that made it. The plugin leaves the CLI installation and credential configuration to the task. Protect is off.
+Process spans can include command arguments. Avoid putting secrets on command lines.
 
 ## Direct export
 
@@ -37,10 +41,3 @@ collector, ask for Archodex OTLP settings and supply an HTTPS endpoint.
 Ask Claude to check Archodex export status, pause, resume or disable export, update the Dash0 dataset or rotate
 the token. Changes apply to new tasks. End existing tasks to stop their delivery. Disable the plugin to stop
 recording in new tasks.
-
-## Installation check
-
-In a new disposable Claude Code Cloud web task, send the exact prompt **Check my Archodex installation.** The test
-stages a pinned AWS CLI in temporary storage and sets synthetic AWS credentials for that task. Expect STS to reject
-them. Claude should report the observed API operation, HTTP outcome and local trace ID. End this task before using your
-own AWS account. Ordinary prompts leave your AWS installation and credentials alone.
