@@ -1,7 +1,7 @@
 {
   "name": "archodex",
-  "version": "0.1.11",
-  "description": "Capture Claude prompts, replies, tool inputs and results, process activity and AWS calls in Cloud. Optional direct OTLP export includes conversation content.",
+  "version": "0.1.12",
+  "description": "Capture Claude prompts, replies, tool inputs and results, process activity and AWS calls in Cloud. Direct OTLP export includes conversation content. Test delivery from the worker.",
   "author": {
     "name": "Archodex"
   },

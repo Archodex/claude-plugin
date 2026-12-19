@@ -8,7 +8,7 @@ service, operation, or time.
 
 ## What gets recorded
 
-**Version 0.1.11 adds conversation content.** A supported worker records Messages API inputs, system instructions,
+**Version 0.1.12 includes conversation content.** A supported worker records Messages API inputs, system instructions,
 assistant outputs, tool arguments and results alongside process and AWS activity. These can include sensitive data,
 including secrets pasted into a conversation or printed by a tool. The model profile excludes authentication
 headers. It applies the agent's content limits, including truncation of oversized history and omission of inline
@@ -22,10 +22,18 @@ If the build differs, check the startup tags before relying on model traces.
 ## Direct export
 
 Export is off by default. **A configured OTLP destination receives conversation content too.** Only use a
-destination authorized to hold that data. Ask Claude to open Archodex export settings, then configure your HTTPS
-OTLP endpoint and optional ingestion headers in the browser. New workers send the same model spans they record
-locally directly to that endpoint. Disable export in the settings and end existing tasks to stop delivery.
-Disable the plugin to stop recording in new tasks.
+destination authorized to hold that data. Ask Claude to “Connect Archodex to Dash0.” Open the secure setup
+page, enter your Dash0 OTLP/HTTP endpoint and ingestion-only token, then choose **Test and enable export**. Set a
+dataset in Advanced settings if you need to override the token default. Enter tokens only on the Archodex page.
+The setup check sends one synthetic trace. Return to Claude and choose **I’m done, continue** if prompted.
+
+In a **fresh Cloud task**, ask Claude to use the local `test_export` tool. It sends one synthetic trace from that
+worker to the enrolled destination. Look up its trace ID under service `archodex-export-check`. For a custom
+collector, ask for Archodex OTLP settings and supply an HTTPS endpoint.
+
+Ask Claude to check Archodex export status, pause, resume or disable export, update the Dash0 dataset or rotate
+the token. Changes apply to new tasks. End existing tasks to stop their delivery. Disable the plugin to stop
+recording in new tasks.
 
 ## Installation check
 
