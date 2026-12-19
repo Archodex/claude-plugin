@@ -1,0 +1,14 @@
+{
+  "name": "archodex-policy",
+  "version": "0.2.1",
+  "author": {
+    "name": "Archodex"
+  },
+  "description": "Invite-only Cloud policy trial for disposable Linux x86_64 tasks. Enforce Dogwood rules on supported AWS CLI requests, ask the owner for approval, and record policy and conversation activity. Unsupported tool connections are blocked.",
+  "network": {
+    "hosts": [
+      "policy-mcp.chase.dev.servicearch.com",
+      "6h69guoc3m.execute-api.us-west-2.amazonaws.com"
+    ]
+  }
+}

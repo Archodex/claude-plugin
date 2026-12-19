@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "ArchodexPolicy": {
+      "type": "http",
+      "url": "https://policy-mcp.chase.dev.servicearch.com/"
+    },
+    "archodex-policy-local": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/libexec/archodex",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
