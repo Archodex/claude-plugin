@@ -8,7 +8,7 @@ service, operation, or time.
 
 ## What gets recorded
 
-**Version 0.1.14 includes conversation content and attributed tool activity.** A supported worker records Messages API inputs, system instructions,
+**Version 0.1.15 includes conversation content and attributed tool activity.** A supported worker records Messages API inputs, system instructions,
 assistant outputs, tool arguments and results alongside process and AWS activity. These can include sensitive data,
 including secrets pasted into a conversation or printed by a tool. The model profile excludes authentication
 headers. It applies the agent's content limits, including truncation of oversized history and omission of inline
@@ -18,6 +18,10 @@ Ask Claude to use `query_activity` with service `anthropic`. For the conversatio
 `include_content: true` and limit the number of results. This sends the selected content back to Claude. A query
 can itself add new model calls. The worker currently knows the verified Linux x86_64 Claude 2.1.353 executable.
 If the build differs, check the worker's readiness before relying on model traces.
+
+This version also observes supported Rustls clients using AWS-LC or ring on Linux x86_64. Coverage depends on
+the client's symbols, build and TLS implementation. A very short-lived program can connect before its first
+inspection finishes. Only requests recognized by the agent's existing API parsers appear as API spans.
 
 The agent follows the usual Claude session, tool call and process hierarchy. A matched AWS request appears under the
 process that made it. The plugin leaves the CLI installation and credential configuration to the task. Protect is off.
