@@ -33,12 +33,15 @@ the standing policy changes. Standing prohibitions still apply. A standing appro
 policy. To undo a change, ask Claude to submit the previous source for review. Neither operation requires a failed
 request.
 
-The initial enforcement client is the AWS CLI v2 using its bundled CPython TLS extension. Unsupported tool connections
-can be denied even for public reads. The guard admits the native Claude process separately and adopts existing launcher
-descendants at startup. Pre-existing sockets and independent launchers remain limitations. A required-inspection event
-may carry Claude's PID, and multiple events can come from one connection. Match the operation, host and time before
-attributing a block to the CLI. The guard assumes a cooperative workload and cannot protect against a privileged user
-who controls the guest.
+The guard inspects the AWS CLI v2 bundled CPython TLS client. Its only service-specific action today is
+`aws:sts:GetCallerIdentity`. Other supported requests can have HTTP-level policy facts only. Unsupported connections
+can be denied even for public reads. Claude’s native process is admitted separately. Existing sockets, independent
+launchers and privileged users who control the guest are outside the protection this trial offers.
+
+After Bash runs, Archodex can tell Claude about a denial even when the command masked its exit status. The notice
+requires an exact session and tool match using the Linux agent’s process attribution. It includes a block ID for
+follow-up. Missing or ambiguous evidence produces no automatic message. Unrelated connections from Claude can still
+appear in local activity. One connection can generate several denials.
 
 Local activity includes tool and conversation content. Direct OTLP export stays off unless configured separately. Do not
 put secrets in proposals or feedback.

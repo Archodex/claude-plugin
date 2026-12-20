@@ -1,6 +1,6 @@
 {
   "name": "archodex-policy",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "author": {
     "name": "Archodex"
   },
@@ -10,5 +10,6 @@
       "policy-mcp.chase.dev.servicearch.com",
       "6h69guoc3m.execute-api.us-west-2.amazonaws.com"
     ]
-  }
+  },
+  "hooks": "./post-hooks.json"
 }
