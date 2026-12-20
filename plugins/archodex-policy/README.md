@@ -8,7 +8,12 @@ collectors in a single session.
 In Claude Plugins, sync the GitHub marketplace `Archodex/claude-plugin` and add **Archodex Policy**. The marketplace
 also offers a separate passive plugin. Select only the policy plugin for your trial task.
 
-Connect **ArchodexPolicy** to the isolated development workspace and start a new task with the AWS CLI already
+Connect **ArchodexPolicy** to the isolated development workspace. New workspaces permit the verified agent’s model
+requests. Child processes need their own permission. If you have the earlier public-only policy, sign in and
+[review model access](https://policy-mcp.chase.dev.servicearch.com/review/models) before starting a task.
+You can restore the public-only policy on the same page. Custom policies are left unchanged.
+
+Start a new task with the AWS CLI already
 installed. Ask Claude to run an STS identity lookup. You can request changes before taking an action or after a block.
 Ask Claude to read the current rules, propose the access needed for the task and explain why.
 
@@ -33,9 +38,12 @@ the standing policy changes. Standing prohibitions still apply. A standing appro
 policy. To undo a change, ask Claude to submit the previous source for review. Neither operation requires a failed
 request.
 
-The guard inspects the AWS CLI v2 bundled CPython TLS client. Its only service-specific action today is
-`aws:sts:GetCallerIdentity`. Other supported requests can have HTTP-level policy facts only. Unsupported connections
-can be denied even for public reads. Claude’s native process is admitted separately. Existing sockets, independent
+Protect inspects bounded HTTP/1.1 requests when it can instrument the TLS runtime and bind the request to its socket.
+The experimental SK_MSG backend uses the same Linux agent as passive capture. Runtime coverage is still under test.
+Policies can match HTTP methods and destinations directly or use catalog-backed IAM actions such as
+`aws:s3:ListAllMyBuckets`. A service grant needs evidence for every applicable action and target.
+A grant for one S3 object cannot authorize another. Unsupported connections
+can fail before TLS, and a successful connection alone gives no assurance of policy coverage. Existing sockets, independent
 launchers and privileged users who control the guest are outside the protection this trial offers.
 
 After Bash runs, Archodex can tell Claude about a denial even when the command masked its exit status. The notice
