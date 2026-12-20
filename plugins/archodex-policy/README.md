@@ -39,9 +39,9 @@ can be denied even for public reads. Claude’s native process is admitted separ
 launchers and privileged users who control the guest are outside the protection this trial offers.
 
 After Bash runs, Archodex can tell Claude about a denial even when the command masked its exit status. The notice
-requires an exact session and tool match using the Linux agent’s process attribution. It includes a block ID for
-follow-up. Missing or ambiguous evidence produces no automatic message. Unrelated connections from Claude can still
-appear in local activity. One connection can generate several denials.
+requires an exact session and tool match using the Linux agent’s process attribution. It includes the tool use ID and
+block ID for follow-up. Missing or ambiguous evidence produces no automatic message. Unrelated connections from
+Claude can still appear in local activity. One connection can generate several denials.
 
 Local activity includes tool and conversation content. Direct OTLP export stays off unless configured separately. Do not
 put secrets in proposals or feedback.
