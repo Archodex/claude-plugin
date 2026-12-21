@@ -152,6 +152,8 @@ export async function enroll($, budgetMs = 25000) {
       'agent-passive-process-start', 'agent-passive-process-failed',
       'agent-passive-mapping-start', 'agent-passive-mapping-failed',
       'agent-passive-probes-start', 'agent-passive-probes-failed',
+      'agent-tls-thread', 'agent-tls-runtime',
+      'agent-tls-seed', 'agent-tls-seed-done',
       'agent-tls-load', 'agent-tls-load-fallback',
       'agent-tls-attach', 'agent-tls-image', 'agent-tls-uprobes',
       'agent-tls-protect-map', 'agent-tls-records', 'agent-tls-ring',
