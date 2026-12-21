@@ -9,12 +9,33 @@ function fault(label) {
   return error
 }
 
-async function receive($, token) {
+// One deadline covers the entire enrollment. A timeout rejects the awaited
+// step, so no later bind, confirm or worker configuration can run from it.
+async function bounded(operation, deadline) {
+  const remaining = deadline - Date.now()
+  if (remaining <= 0) throw fault('enrollment-deadline')
+  let timer
+  try {
+    return await Promise.race([
+      operation,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(fault('enrollment-deadline')), remaining)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function receive($, token, deadline) {
   let line = ''
   for (let i = 0; i < 32; i++) {
     let chunk
-    try { chunk = await $.process.read({token}) }
-    catch { throw fault('worker-read-failed') }
+    try { chunk = await bounded($.process.read({token}), deadline) }
+    catch (error) {
+      if (error?.[faultTag]) throw error
+      throw fault('worker-read-failed')
+    }
     if (chunk.exit) throw fault('worker-exited')
     if (chunk.stream === 'stderr') continue
     if (typeof chunk.text !== 'string') throw fault('worker-invalid-reply')
@@ -28,14 +49,17 @@ async function receive($, token) {
   throw fault('worker-incomplete-reply')
 }
 
-async function send($, token, value) {
-  await $.process.send({token, text: JSON.stringify(value) + '\n'})
+async function send($, token, value, deadline) {
+  await bounded($.process.send({token, text: JSON.stringify(value) + '\n'}), deadline)
 }
 
-async function call($, server, name, args) {
+async function call($, server, name, args, deadline) {
   let result
-  try { result = await $.mcp.call(server, name, args) }
-  catch { throw fault('mcp-call-failed') }
+  try { result = await bounded($.mcp.call(server, name, args), deadline) }
+  catch (error) {
+    if (error?.[faultTag]) throw error
+    throw fault('mcp-call-failed')
+  }
   if (result?.isError) throw fault('mcp-error-reply')
   if (typeof result?.content?.[0]?.text !== 'string') {
     throw fault('mcp-empty-reply')
@@ -44,19 +68,22 @@ async function call($, server, name, args) {
   catch { throw fault('mcp-invalid-reply') }
 }
 
-async function enroll($) {
+export async function enroll($, budgetMs = 25000) {
   let token
   let stage = 'worker'
+  const deadline = Date.now() + budgetMs
   try {
-    const env = await $.process.hookEnv()
+    const env = await bounded($.process.hookEnv(), deadline)
     if (!env.CLAUDE_PLUGIN_ROOT) throw Error('plugin root unavailable')
-    const child = await $.process.open({
+    stage = 'worker open'
+    const child = await bounded($.process.open({
       argv: [env.CLAUDE_PLUGIN_ROOT + '/libexec/archodex', 'enroll'],
       env,
-      timeoutMs: 120000
-    })
+      timeoutMs: budgetMs + 2000
+    }), deadline)
     token = child.token
-    const hello = await receive($, token)
+    stage = 'worker hello'
+    const hello = await receive($, token, deadline)
     if (!hello.pub || !hello.box_pub || !hello.activation) throw Error('invalid hello')
     const policy = hello.policy === true
     delete hello.policy
@@ -64,7 +91,7 @@ async function enroll($) {
       ? ['ArchodexPolicy', 'claude.ai ArchodexPolicy', 'plugin:archodex-policy:ArchodexPolicy']
       : ['Archodex', 'claude.ai Archodex', 'plugin:archodex:Archodex']
     stage = 'tool discovery'
-    for (const tool of await $.tool.list()) {
+    for (const tool of await bounded($.tool.list(), deadline)) {
       if (!tool.mcp || !tool.name.endsWith('__archodex_bind')) continue
       const name = tool.name.slice(5, -15)
       const lower = name.toLowerCase()
@@ -76,23 +103,25 @@ async function enroll($) {
     stage = 'connector'
     for (const name of names) {
       try {
-        const connection = await $.mcp.connect(name)
+        const connection = await bounded($.mcp.connect(name), deadline)
         if (connection.isConnected) {
           server = connection.server
           break
         }
-      } catch {}
+      } catch (error) {
+        if (error?.[faultTag] === 'enrollment-deadline') throw error
+      }
     }
     if (!server) throw Error('connector unavailable')
     stage = 'bind'
-    const challenge = await call($, server, 'archodex_bind', hello)
-    await send($, token, challenge)
+    const challenge = await call($, server, 'archodex_bind', hello, deadline)
+    await send($, token, challenge, deadline)
     stage = 'confirm'
-    const proof = await receive($, token)
-    const settings = await call($, server, 'archodex_confirm', proof)
-    await send($, token, settings)
+    const proof = await receive($, token, deadline)
+    const settings = await call($, server, 'archodex_confirm', proof, deadline)
+    await send($, token, settings, deadline)
     stage = 'worker ready'
-    const ready = await receive($, token)
+    const ready = await receive($, token, deadline)
     if (ready.enrolled === true) return true
     const known = [
       'readiness-timeout', 'early-exit', 'startup-failed',
@@ -136,7 +165,7 @@ async function enroll($) {
     return false
   } finally {
     if (token) {
-      try { await $.process.close({token}) } catch {}
+      try { await bounded($.process.close({token}), Date.now() + 2000) } catch {}
     }
   }
 }
