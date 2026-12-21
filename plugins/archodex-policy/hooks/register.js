@@ -116,6 +116,7 @@ async function enroll($) {
       'agent-sk-msg-holder-entry', 'agent-sk-msg-holder-fd-list',
       'agent-sk-msg-holder-fd-entry', 'agent-sk-msg-holder-target',
       'agent-sk-msg-holder-iterator',
+      'agent-sk-msg-holder-timeout',
       'agent-sk-msg-holder-match', 'agent-sk-msg-socket-shutdown',
       'agent-reaper-start', 'agent-runtime-live',
       'agent-passive-start', 'agent-native-admit',
