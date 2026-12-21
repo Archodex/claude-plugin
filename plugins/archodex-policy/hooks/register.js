@@ -97,6 +97,11 @@ async function enroll($) {
     const known = [
       'readiness-timeout', 'early-exit', 'startup-failed',
       'configure-refused', 'coordinator-unavailable',
+      'capture-setup-failed', 'capture-launch-failed',
+      'capture-boundary-failed', 'capture-configure-failed',
+      'readiness-channel-failed', 'coordinator-channel-failed',
+      'coordinator-policy-failed', 'coordinator-boundary-failed',
+      'coordinator-notify-failed',
     ]
     throw fault(known.includes(ready.failure) ? ready.failure : 'worker-refused')
   } catch (error) {
