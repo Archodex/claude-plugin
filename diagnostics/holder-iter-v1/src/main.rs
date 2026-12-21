@@ -3,14 +3,23 @@ use libbpf_rs::{Iter, IterOpts, ObjectBuilder};
 use std::{
     collections::HashSet,
     fs,
-    io::Read,
+    io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
-    os::{fd::AsRawFd, unix::fs::MetadataExt},
+    os::{fd::{AsRawFd, OwnedFd}, unix::fs::MetadataExt},
+    process::{Command, Stdio},
 };
 
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--holder-child") {
+        // Hold an inherited TCP descriptor behind the same ptrace gate
+        // that denied the real CCC /proc descriptor-link census.
+        ensure!(unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) } == 0);
+        println!("ready");
+        std::io::stdin().read_exact(&mut [0])?;
+        return Ok(());
+    }
     let listener = TcpListener::bind("127.0.0.1:0")?;
-    let client = TcpStream::connect(listener.local_addr()?)?;
+    let mut client = TcpStream::connect(listener.local_addr()?)?;
     let (server, _) = listener.accept()?;
     let own_inodes: HashSet<u64> = [&client, &server]
         .into_iter()
@@ -19,6 +28,19 @@ fn main() -> Result<()> {
                 .map(|metadata| metadata.ino())
         })
         .collect::<std::io::Result<_>>()?;
+    let server_inode = fs::metadata(format!("/proc/self/fd/{}", server.as_raw_fd()))?.ino();
+    let mut child = Command::new(std::env::current_exe()?)
+        .arg("--holder-child")
+        .stdin(Stdio::from(OwnedFd::from(server.try_clone()?)))
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut ready = String::new();
+    BufReader::new(child.stdout.take().context("child stdout missing")?)
+        .read_line(&mut ready)?;
+    ensure!(ready == "ready\n", "holder child did not become ready");
+    let unreadable = fs::read_link(format!("/proc/{}/fd/0", child.id()))
+        .is_err_and(|error| error.raw_os_error() == Some(libc::EACCES));
+    ensure!(unreadable, "holder child FD link was readable");
 
     let mut denied_links = 0usize;
     for process in fs::read_dir("/proc")? {
@@ -60,6 +82,7 @@ fn main() -> Result<()> {
     let mut socket_records = 0usize;
     let mut own_sockets_seen = HashSet::new();
     let mut socket_processes = HashSet::new();
+    let mut inaccessible_holder_seen = false;
     for line in std::str::from_utf8(&output)?.lines() {
         let mut parts = line.split_ascii_whitespace();
         let pid: u32 = parts.next().context("missing iterator pid")?.parse()?;
@@ -70,13 +93,22 @@ fn main() -> Result<()> {
         if pid == own_pid && own_inodes.contains(&inode) {
             own_sockets_seen.insert(inode);
         }
+        if pid == child.id() && inode == server_inode {
+            inaccessible_holder_seen = true;
+        }
     }
     ensure!(
         own_sockets_seen.len() == own_inodes.len(),
         "iterator missed a held loopback socket"
     );
+    ensure!(
+        inaccessible_holder_seen,
+        "iterator missed an inaccessible socket holder"
+    );
+    client.write_all(&[1])?;
+    ensure!(child.wait()?.success(), "holder child failed");
     println!(
-        "iterator_ok=1 euid={} proc_eacces={} socket_records={} socket_processes={} own_sockets_seen={}",
+        "iterator_ok=1 euid={} proc_eacces={} socket_records={} socket_processes={} own_sockets_seen={} inaccessible_holder_seen=1",
         unsafe { libc::geteuid() },
         denied_links,
         socket_records,
