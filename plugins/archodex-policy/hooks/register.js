@@ -96,6 +96,13 @@ async function enroll($) {
     if (ready.enrolled === true) return true
     const known = [
       'readiness-timeout', 'early-exit', 'startup-failed',
+      'agent-sk-msg-init', 'agent-signal-setup', 'agent-runtime-init',
+      'agent-environment', 'agent-policy-requirement',
+      'agent-kernel-preflight', 'agent-mapping-watch',
+      'agent-protect-gate', 'agent-policy-load', 'agent-ruleset-load',
+      'agent-protect-prepare', 'agent-protect-start',
+      'agent-passive-start', 'agent-native-admit',
+      'agent-ready-handshake',
       'configure-refused', 'coordinator-unavailable',
       'capture-setup-failed', 'capture-launch-failed',
       'capture-boundary-failed', 'capture-configure-failed',
