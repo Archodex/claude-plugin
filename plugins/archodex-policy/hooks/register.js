@@ -1,16 +1,31 @@
 let pending
+const faultTag = Symbol('archodex-enrollment-fault')
+
+// Only these fixed labels may reach the Mod UI. Never print an exception,
+// connector reply, worker stderr, or enrollment material.
+function fault(label) {
+  const error = new Error('enrollment failed')
+  error[faultTag] = label
+  return error
+}
 
 async function receive($, token) {
   let line = ''
   for (let i = 0; i < 32; i++) {
-    const chunk = await $.process.read({token})
-    if (chunk.exit) throw Error('worker exited')
+    let chunk
+    try { chunk = await $.process.read({token}) }
+    catch { throw fault('worker-read-failed') }
+    if (chunk.exit) throw fault('worker-exited')
     if (chunk.stream === 'stderr') continue
+    if (typeof chunk.text !== 'string') throw fault('worker-invalid-reply')
     line += chunk.text
-    if (line.length > 65536) throw Error('worker response too large')
-    if (line.includes('\n')) return JSON.parse(line.split('\n')[0])
+    if (line.length > 65536) throw fault('worker-reply-too-large')
+    if (line.includes('\n')) {
+      try { return JSON.parse(line.split('\n')[0]) }
+      catch { throw fault('worker-invalid-reply') }
+    }
   }
-  throw Error('incomplete worker response')
+  throw fault('worker-incomplete-reply')
 }
 
 async function send($, token, value) {
@@ -18,9 +33,15 @@ async function send($, token, value) {
 }
 
 async function call($, server, name, args) {
-  const result = await $.mcp.call(server, name, args)
-  if (result.isError) throw Error('connector call failed')
-  return JSON.parse(result.content[0].text)
+  let result
+  try { result = await $.mcp.call(server, name, args) }
+  catch { throw fault('mcp-call-failed') }
+  if (result?.isError) throw fault('mcp-error-reply')
+  if (typeof result?.content?.[0]?.text !== 'string') {
+    throw fault('mcp-empty-reply')
+  }
+  try { return JSON.parse(result.content[0].text) }
+  catch { throw fault('mcp-invalid-reply') }
 }
 
 async function enroll($) {
@@ -71,10 +92,17 @@ async function enroll($) {
     const settings = await call($, server, 'archodex_confirm', proof)
     await send($, token, settings)
     stage = 'worker ready'
-    return Boolean((await receive($, token)).enrolled)
-  } catch {
+    const ready = await receive($, token)
+    if (ready.enrolled === true) return true
+    const known = [
+      'readiness-timeout', 'early-exit', 'startup-failed',
+      'configure-refused', 'coordinator-unavailable',
+    ]
+    throw fault(known.includes(ready.failure) ? ready.failure : 'worker-refused')
+  } catch (error) {
     // The enforcement build also refuses tool execution until ready.
-    try { $.ui.log('Archodex enrollment failed at ' + stage) } catch {}
+    const detail = error?.[faultTag] ? ' (' + error[faultTag] + ')' : ''
+    try { $.ui.log('Archodex enrollment failed at ' + stage + detail) } catch {}
     return false
   } finally {
     if (token) {
