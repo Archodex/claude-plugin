@@ -1,0 +1,13 @@
+[package]
+name = "archodex-holder-iter-check"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+libbpf-rs = { version = "0.26.2", features = ["static"] }
+libbpf-sys = { version = "1.7.0", default-features = false, features = ["vendored-zlib"] }
+libc = "0.2"
