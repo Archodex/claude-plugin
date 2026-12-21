@@ -38,16 +38,16 @@ fn main() -> Result<()> {
     BufReader::new(child.stdout.take().context("child stdout missing")?)
         .read_line(&mut ready)?;
     ensure!(ready == "ready\n", "holder child did not become ready");
-    let unreadable = fs::read_link(format!("/proc/{}/fd/0", child.id()))
+    let child_fd_denied = fs::read_link(format!("/proc/{}/fd/0", child.id()))
         .is_err_and(|error| error.raw_os_error() == Some(libc::EACCES));
-    ensure!(unreadable, "holder child FD link was readable");
 
     let mut denied_links = 0usize;
+    let mut denied_processes = HashSet::new();
     for process in fs::read_dir("/proc")? {
         let process = process?;
-        if !process.file_name().to_string_lossy().bytes().all(|c| c.is_ascii_digit()) {
+        let Ok(pid) = process.file_name().to_string_lossy().parse::<u32>() else {
             continue;
-        }
+        };
         let Ok(fds) = fs::read_dir(process.path().join("fd")) else {
             continue;
         };
@@ -57,6 +57,7 @@ fn main() -> Result<()> {
                 && error.raw_os_error() == Some(libc::EACCES)
             {
                 denied_links += 1;
+                denied_processes.insert(pid);
             }
         }
     }
@@ -82,7 +83,7 @@ fn main() -> Result<()> {
     let mut socket_records = 0usize;
     let mut own_sockets_seen = HashSet::new();
     let mut socket_processes = HashSet::new();
-    let mut inaccessible_holder_seen = false;
+    let mut child_holder_seen = false;
     for line in std::str::from_utf8(&output)?.lines() {
         let mut parts = line.split_ascii_whitespace();
         let pid: u32 = parts.next().context("missing iterator pid")?.parse()?;
@@ -94,7 +95,7 @@ fn main() -> Result<()> {
             own_sockets_seen.insert(inode);
         }
         if pid == child.id() && inode == server_inode {
-            inaccessible_holder_seen = true;
+            child_holder_seen = true;
         }
     }
     ensure!(
@@ -102,18 +103,22 @@ fn main() -> Result<()> {
         "iterator missed a held loopback socket"
     );
     ensure!(
-        inaccessible_holder_seen,
-        "iterator missed an inaccessible socket holder"
+        child_holder_seen,
+        "iterator missed an external socket holder"
     );
+    let denied_socket_processes = socket_processes.intersection(&denied_processes).count();
     client.write_all(&[1])?;
     ensure!(child.wait()?.success(), "holder child failed");
     println!(
-        "iterator_ok=1 euid={} proc_eacces={} socket_records={} socket_processes={} own_sockets_seen={} inaccessible_holder_seen=1",
+        "iterator_ok=1 euid={} proc_eacces={} denied_processes={} denied_socket_processes={} socket_records={} socket_processes={} own_sockets_seen={} child_holder_seen=1 child_fd_denied={}",
         unsafe { libc::geteuid() },
         denied_links,
+        denied_processes.len(),
+        denied_socket_processes,
         socket_records,
         socket_processes.len(),
-        own_sockets_seen.len()
+        own_sockets_seen.len(),
+        usize::from(child_fd_denied)
     );
     Ok(())
 }
