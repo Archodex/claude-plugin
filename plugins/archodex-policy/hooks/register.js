@@ -71,6 +71,8 @@ async function call($, server, name, args, deadline) {
 export async function enroll($, budgetMs = 25000) {
   let token
   let stage = 'worker'
+  let policy = false
+  let enrolled = false
   const policyExtraBudgetMs = 15000
   let deadline = Date.now() + budgetMs
   try {
@@ -86,7 +88,7 @@ export async function enroll($, budgetMs = 25000) {
     stage = 'worker hello'
     const hello = await receive($, token, deadline)
     if (!hello.pub || !hello.box_pub || !hello.activation) throw Error('invalid hello')
-    const policy = hello.policy === true
+    policy = hello.policy === true
     // Protect waits for cgroup activation and native TLS resolution. Passive
     // enrollment keeps its existing 25-second deadline.
     if (policy) deadline += policyExtraBudgetMs
@@ -126,7 +128,10 @@ export async function enroll($, budgetMs = 25000) {
     await send($, token, settings, deadline)
     stage = 'worker ready'
     const ready = await receive($, token, deadline)
-    if (ready.enrolled === true) return true
+    if (ready.enrolled === true) {
+      enrolled = true
+      return true
+    }
     const known = [
       'readiness-timeout', 'early-exit', 'startup-failed',
       'agent-sk-msg-init', 'agent-signal-setup', 'agent-runtime-init',
@@ -182,7 +187,10 @@ export async function enroll($, budgetMs = 25000) {
     try { $.ui.log('Archodex enrollment failed at ' + stage + detail) } catch {}
     return false
   } finally {
-    if (token) {
+    // Diagnostic Policy build: keep the helper's process tree alive after a
+    // failed enrollment until this bounded Cloud task ends. A 12-second
+    // witness will show whether process.close erased its descendants.
+    if (token && (!policy || enrolled)) {
       try { await bounded($.process.close({token}), Date.now() + 2000) } catch {}
     }
   }
