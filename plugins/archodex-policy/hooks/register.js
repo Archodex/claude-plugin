@@ -27,7 +27,7 @@ async function bounded(operation, deadline) {
   }
 }
 
-async function receive($, token, deadline) {
+async function receive($, token, deadline, reportProgress = false) {
   let line = ''
   for (let i = 0; i < 32; i++) {
     let chunk
@@ -37,7 +37,13 @@ async function receive($, token, deadline) {
       throw fault('worker-read-failed')
     }
     if (chunk.exit) throw fault('worker-exited')
-    if (chunk.stream === 'stderr') continue
+    if (chunk.stream === 'stderr') {
+      // Report only that a chunk arrived, never its content.
+      if (reportProgress) {
+        try { $.ui.log('Archodex startup probe: stderr piece') } catch {}
+      }
+      continue
+    }
     if (typeof chunk.text !== 'string') throw fault('worker-invalid-reply')
     line += chunk.text
     if (line.length > 65536) throw fault('worker-reply-too-large')
@@ -127,7 +133,20 @@ export async function enroll($, budgetMs = 25000) {
     const settings = await call($, server, 'archodex_confirm', proof, deadline)
     await send($, token, settings, deadline)
     stage = 'worker ready'
-    const ready = await receive($, token, deadline)
+    if (policy) {
+      try { $.ui.log('Archodex startup probe: Configure wait') } catch {}
+    }
+    // One deadline shows whether the Mod remains responsive while Configure
+    // awaits the agent. It reads no state and cannot authorize a request.
+    const witness = policy ? setTimeout(() => {
+      try { $.ui.log('Archodex startup probe: wait 12s') } catch {}
+    }, 12000) : undefined
+    let ready
+    try { ready = await receive($, token, deadline, policy) }
+    finally { if (witness !== undefined) clearTimeout(witness) }
+    if (policy) {
+      try { $.ui.log('Archodex startup probe: Configure reply') } catch {}
+    }
     if (ready.enrolled === true) {
       enrolled = true
       return true
