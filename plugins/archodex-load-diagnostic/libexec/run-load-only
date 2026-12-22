@@ -1,0 +1,18 @@
+#!/bin/sh
+# Disposable startup-context diagnostic. It never attaches BPF hooks.
+set -eu
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' 0
+printf 'ARCHODEX_STARTUP_HOOK_BEGIN\n'
+gzip -dc "$CLAUDE_PLUGIN_ROOT/libexec/archodex-agent-test.gz" > "$stage/test"
+printf '%s  %s\n' d7e6ef754442390783ecdf6b84fa019bc4d2b6b0a17c8fb8d154873052b75b97 "$stage/test" | sha256sum -c -
+chmod 700 "$stage/test"
+set +e
+ARCHODEX_CLOUD_CLAUDE=1 ARCHODEX_PROTECT_BACKEND=sk-msg \
+  timeout --verbose -k 2s 25s "$stage/test" \
+  pause_primitive::bpf::tests::sk_msg_load_only_cloud \
+  --exact --ignored --nocapture --test-threads=1 > "$stage/run.log" 2>&1
+status=$?
+set -e
+grep -E 'sk_msg_load_started|archodex-startup-stage|ARCHODEX_BPF_LOAD|sk_msg_load_result|sk_msg_load_error|test result|timeout:' "$stage/run.log" | tail -25 || true
+printf 'ARCHODEX_STARTUP_HOOK_LOAD_EXIT=%s\n' "$status"
