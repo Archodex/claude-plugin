@@ -71,7 +71,8 @@ async function call($, server, name, args, deadline) {
 export async function enroll($, budgetMs = 25000) {
   let token
   let stage = 'worker'
-  const deadline = Date.now() + budgetMs
+  const policyExtraBudgetMs = 15000
+  let deadline = Date.now() + budgetMs
   try {
     const env = await bounded($.process.hookEnv(), deadline)
     if (!env.CLAUDE_PLUGIN_ROOT) throw Error('plugin root unavailable')
@@ -79,13 +80,16 @@ export async function enroll($, budgetMs = 25000) {
     const child = await bounded($.process.open({
       argv: [env.CLAUDE_PLUGIN_ROOT + '/libexec/archodex', 'enroll'],
       env,
-      timeoutMs: budgetMs + 2000
+      timeoutMs: budgetMs + policyExtraBudgetMs + 2000
     }), deadline)
     token = child.token
     stage = 'worker hello'
     const hello = await receive($, token, deadline)
     if (!hello.pub || !hello.box_pub || !hello.activation) throw Error('invalid hello')
     const policy = hello.policy === true
+    // Protect waits for cgroup activation and native TLS resolution. Passive
+    // enrollment keeps its existing 25-second deadline.
+    if (policy) deadline += policyExtraBudgetMs
     delete hello.policy
     const names = policy
       ? ['ArchodexPolicy', 'claude.ai ArchodexPolicy', 'plugin:archodex-policy:ArchodexPolicy']
