@@ -1,15 +1,3 @@
 {
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/libexec/run-coordinated\"",
-            "timeout": 40
-          }
-        ]
-      }
-    ]
-  }
+  "modules": ["./register.js"]
 }
