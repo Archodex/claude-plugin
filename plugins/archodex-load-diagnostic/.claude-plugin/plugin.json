@@ -1,9 +1,9 @@
 {
   "name": "archodex-load-diagnostic",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "Archodex"
   },
-  "description": "Disposable CCC startup check: load and drop the current SK_MSG BPF object without attaching hooks or enrolling processes.",
+  "description": "Disposable CCC startup check: launch the production agent against a synthetic local process for 25 seconds.",
   "hooks": "./hooks/hooks.json"
 }

@@ -1,0 +1,66 @@
+{
+  "format_version": 2,
+  "revision": 1,
+  "content_digest": "sha256:89ecc105efd3e3497397a8d395fb33d9286c02f04dedaaf90f4cc99dcf394e56",
+  "provenance": {
+    "compiled_at": "2026-10-12T00:00:00Z",
+    "compiler": "fixture"
+  },
+  "decision": {
+    "data": {
+      "archodex_control": {
+        "default_policy_set_id": "ps_public_web_only",
+        "policy_set_names": {
+          "ps_public_web_only": "Public web only"
+        },
+        "policy_sets": {
+          "ps_public_web_only": {
+            "base_posture": "public_web_only",
+            "policy_rule_names": []
+          }
+        }
+      }
+    },
+    "source": "@id(\"allowed_fixture\") permit(principal, action, resource);"
+  },
+  "inspection": {
+    "rules": [
+      {
+        "id": "default_http1_request_headers",
+        "protocol": "http1",
+        "destination_hosts": [],
+        "methods": [],
+        "routes": [
+          "/*"
+        ],
+        "evaluation_points": [
+          {
+            "stage": "request_headers",
+            "evidence_mode": {
+              "mode": "none"
+            },
+            "overflow_behavior": "allow_and_report"
+          }
+        ]
+      },
+      {
+        "id": "default_http2_request_headers",
+        "protocol": "http2",
+        "destination_hosts": [],
+        "methods": [],
+        "routes": [
+          "/*"
+        ],
+        "evaluation_points": [
+          {
+            "stage": "request_headers",
+            "evidence_mode": {
+              "mode": "none"
+            },
+            "overflow_behavior": "allow_and_report"
+          }
+        ]
+      }
+    ]
+  }
+}

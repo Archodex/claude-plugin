@@ -1,0 +1,37 @@
+#!/bin/sh
+# Disposable production-agent startup comparison. The only Protect root is
+# a synthetic sleep process owned by this hook, never the Claude process.
+set -eu
+stage=$(mktemp -d)
+root=
+cleanup() {
+  if [ -n "$root" ]; then
+    kill -CONT "$root" 2>/dev/null || true
+    kill -KILL "$root" 2>/dev/null || true
+  fi
+  rm -rf "${stage:?}"
+}
+trap cleanup 0
+sleep 40 &
+root=$!
+printf 'ARCHODEX_FULL_AGENT_BEGIN\n'
+printf '%s  %s\n' f91b24201b0f8348ef5f5e1da6c351d815e3a4c3bdd97c283431a100bc3e95e9 "$CLAUDE_PLUGIN_ROOT/libexec/archodex-agent" | sha256sum -c -
+unset ARCHODEX_PASSIVE_ROOT_PID ARCHODEX_PROTECT_FD ARCHODEX_CLOUD_COORDINATOR_PID
+set +e
+ARCHODEX_CLOUD_CLAUDE=1 \
+ARCHODEX_PROTECT_BACKEND=sk-msg \
+ARCHODEX_PROTECT_ROOT_PID="$root" \
+ARCHODEX_SECRET_VALUES_HASH_SALT=0123456789abcdef0123456789abcdef \
+  timeout --verbose -k 2s 25s \
+  "$CLAUDE_PLUGIN_ROOT/libexec/archodex-agent" \
+    --protect on \
+    --policy "$CLAUDE_PLUGIN_ROOT/libexec/policy.json" \
+    --event-file "$stage/events.ndjson" \
+    --instance-lock-path "$stage/agent.lock" \
+    --log-format plain \
+    --log-stderr-level info > "$stage/agent.log" 2>&1
+status=$?
+set -e
+grep -E '^archodex-startup-stage:[a-z0-9-]+$' "$stage/agent.log" | head -20 || true
+grep -E '^archodex-startup-stage:[a-z0-9-]+$' "$stage/agent.log" | tail -20 || true
+printf 'ARCHODEX_FULL_AGENT_EXIT=%s\n' "$status"

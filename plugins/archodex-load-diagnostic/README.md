@@ -1,10 +1,13 @@
 # Archodex SK_MSG startup diagnostic
 
-This disposable plugin runs one load-only check during a Claude Code
-Cloud `SessionStart` hook. It unpacks the hash-pinned diagnostic binary
-bundled in this plugin, loads the current SK_MSG BPF object, records the
-load time and result, then drops the object. It does not attach BPF
-programs, move or freeze processes, read credentials, call an Archodex
-service, or enforce any policy. Use it only in an isolated, time-limited
-Cloud task. Its command hook prints fixed result lines for inspection.
-Remove the plugin after the diagnostic task.
+Version 0.1.1 runs the production agent binary during a Claude Code
+Cloud `SessionStart` hook. It verifies the agent's hash, then gives
+Protect a synthetic `sleep` process as its only root. The agent may
+briefly attach BPF programs and act on that synthetic process; it
+never enrolls Claude. The hook stops the agent after 25 seconds and
+prints fixed startup markers and its exit status. It uses a synthetic
+local policy with no credentials or service connection. Run it only
+in an isolated, time-limited Cloud task and remove it afterward.
+
+Version 0.1.0's load-only binary and script remain bundled for
+comparison but are no longer called by the startup hook.

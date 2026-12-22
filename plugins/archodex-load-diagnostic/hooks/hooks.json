@@ -5,8 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/libexec/run-load-only\"",
-            "timeout": 35
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/libexec/run-full-agent\"",
+            "timeout": 40
           }
         ]
       }
