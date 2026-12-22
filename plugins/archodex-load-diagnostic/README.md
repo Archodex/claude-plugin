@@ -1,12 +1,15 @@
 # Archodex startup diagnostic
 
-Version 0.1.3 tests the Claude Mod process bridge without running the
-Archodex agent or BPF. A local shell writes stderr after five and twelve
-seconds, then writes a final stdout marker at fifteen seconds. The Mod
-records only the stream name and elapsed time. This distinguishes stderr
-delivery from a silent Mod method timeout in a bounded Cloud task. It
-uses no credentials, network connection, or policy changes. Remove it
-after the test.
+Version 0.1.4 records fixed labels before and after each Mod read and
+records the child process's lifetime separately in a temporary guest
+file. The shell writes stderr at five and twelve seconds, then a final
+stdout marker at fifteen seconds. This distinguishes a rejected read,
+hook interruption, and child termination from a missing UI log. It runs
+no Archodex agent or BPF, uses no credentials or network connection,
+and makes no policy change. Remove it after the bounded Cloud test.
+
+Version 0.1.3 tested the first stderr read but its single visible label
+did not establish why later labels were absent.
 
 Version 0.1.2 runs the production agent binary during a Claude Code
 Cloud `SessionStart` hook. It verifies the agent's hash, then launches

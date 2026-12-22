@@ -1,8 +1,8 @@
 {
   "name": "archodex-load-diagnostic",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "author": {
     "name": "Archodex"
   },
-  "description": "Disposable CCC Mod process.read liveness check; no BPF or network use."
+  "description": "Disposable CCC Mod read and child-lifetime check; no BPF or network use."
 }
