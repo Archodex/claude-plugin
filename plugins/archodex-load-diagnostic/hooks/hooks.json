@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/libexec/run-full-agent\"",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/libexec/run-coordinated\"",
             "timeout": 40
           }
         ]

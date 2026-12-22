@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stop the exact production agent before it can enroll the synthetic root.
+set -eu
+agent="$CLAUDE_PLUGIN_ROOT/libexec/archodex-agent"
+printf '%s  %s\n' f91b24201b0f8348ef5f5e1da6c351d815e3a4c3bdd97c283431a100bc3e95e9 "$agent" | sha256sum -c - >/dev/null
+printf 'ARCHODEX_AGENT_SHA_OK=1\n'
+exec python3 -I "$CLAUDE_PLUGIN_ROOT/libexec/coordinated-probe.py" "$agent"

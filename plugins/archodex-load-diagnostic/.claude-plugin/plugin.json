@@ -1,9 +1,9 @@
 {
   "name": "archodex-load-diagnostic",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": {
     "name": "Archodex"
   },
-  "description": "Disposable CCC startup check: launch the production agent against a synthetic local process for 25 seconds.",
+  "description": "Disposable CCC startup check: test the production agent's coordinated BPF load against a synthetic process.",
   "hooks": "./hooks/hooks.json"
 }
