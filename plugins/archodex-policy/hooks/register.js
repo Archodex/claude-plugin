@@ -148,6 +148,9 @@ export async function enroll($, budgetMs = 25000) {
       try { $.ui.log('Archodex startup probe: Configure reply') } catch {}
     }
     if (ready.enrolled === true) {
+      if (policy) {
+        try { $.ui.log('Archodex startup probe: enrolled frame') } catch {}
+      }
       enrolled = true
       return true
     }
@@ -232,12 +235,14 @@ export function register(on) {
   on('session.start', async ($, event, next) => {
     pending = enroll($)
     await pending
+    try { $.ui.log('Archodex startup probe: session continue') } catch {}
     return next(event)
   })
   // This precedes the fail-closed UserPromptSubmit command hook. A failed
   // session.start attempt cannot wait for Bash: that hook blocks Bash first.
   on('prompt.submit', async ($, event, next) => {
     await retryIfNeeded($)
+    try { $.ui.log('Archodex startup probe: prompt continue') } catch {}
     return next(event)
   })
   // $.mcp.call can itself cause a tool event. Never wait on our own enrollment.
