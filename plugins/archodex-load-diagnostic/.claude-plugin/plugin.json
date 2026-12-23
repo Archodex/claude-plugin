@@ -1,8 +1,8 @@
 {
   "name": "archodex-load-diagnostic",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "author": {
     "name": "Archodex"
   },
-  "description": "Disposable CCC Mod read and child-lifetime check; no BPF or network use."
+  "description": "Disposable CCC direct HTTPS check while Claude is frozen; no BPF or policy changes."
 }

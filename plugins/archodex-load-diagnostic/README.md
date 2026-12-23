@@ -1,5 +1,15 @@
 # Archodex startup diagnostic
 
+Version 0.1.5 runs the existing SHA-256-checked `freeze-root-network`
+binary directly from a `SessionStart` Mod. It clears proxy variables
+for that child, then reports only fixed HTTPS exit-code labels before,
+during, and after a six-second-watchdog-protected freeze of the native
+Claude process. It makes no BPF or policy change and uses no credentials.
+The plugin runs only for an isolated, time-limited Cloud trial and is
+removed afterward. The bundled binary matches the source under
+`diagnostics/freeze-root-network/v1` at SHA-256
+`b7f43b253da3b057fd7d790bcfe62a92cdc01608ceae6a941d51991a5cde1381`.
+
 Version 0.1.4 records fixed labels before and after each Mod read and
 records the child process's lifetime separately in a temporary guest
 file. The shell writes stderr at five and twelve seconds, then a final
