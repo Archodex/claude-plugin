@@ -231,6 +231,26 @@ async function retryIfNeeded($) {
   return pending
 }
 
+function reviewUrlFromResult(reply) {
+  if (!reply || reply.deny || reply.isError) return
+  const candidates = [reply.text, reply.result?.text]
+  for (const block of Array.isArray(reply.result?.content) ? reply.result.content : []) {
+    if (block?.type === 'text') candidates.push(block.text)
+  }
+  for (const text of candidates) {
+    if (typeof text !== 'string') continue
+    let data
+    try { data = JSON.parse(text) } catch { continue }
+    if (typeof data?.review_url !== 'string') continue
+    try {
+      const url = new URL(data.review_url)
+      if (url.protocol === 'https:' && url.pathname === '/review' && url.searchParams.has('ticket')) {
+        return data.review_url
+      }
+    } catch {}
+  }
+}
+
 export function register(on) {
   on('session.start', async ($, event, next) => {
     pending = enroll($)
@@ -249,5 +269,17 @@ export function register(on) {
   on('tool.call', {tool: 'Bash'}, async ($, event, next) => {
     await retryIfNeeded($)
     return next(event)
+  })
+  // The review URL is only a locator. The signed-in owner decision and
+  // verified local receipt remain the authority for a policy change.
+  on('tool.run', async ($, event, next) => {
+    const result = await next(event)
+    if (typeof event.tool !== 'string' ||
+        !/^mcp__.*archodexpolicy__archodex_review$/i.test(event.tool)) return result
+    const url = reviewUrlFromResult(result)
+    if (url) {
+      try { $.ui.log('Review Archodex policy request: ' + url) } catch {}
+    }
+    return result
   })
 }
