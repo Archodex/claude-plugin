@@ -7,6 +7,7 @@
     "archodex-policy-local": {
       "type": "stdio",
       "command": "${CLAUDE_PLUGIN_ROOT}/libexec/archodex",
+      "timeout": 300000,
       "args": [
         "mcp"
       ]
