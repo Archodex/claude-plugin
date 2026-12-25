@@ -20,8 +20,8 @@ Ask Claude to read the current rules, propose the access needed for the task and
 ## Review a request
 
 Open the link Claude shows in the conversation. Sign in to Archodex if prompted. Compare the English translation, exact
-Dogwood rules and requested duration. Choose **Approve** or **Deny** and optionally give Claude feedback. Claude waits
-45 seconds by default and continues automatically when the worker verifies your decision. Only a verified receipt
+Dogwood rules and requested duration. Choose **Approve** or **Deny** and optionally give Claude feedback. By default,
+Claude waits up to four minutes and continues when the worker verifies your decision. Only a verified receipt
 activates a temporary grant.
 
 - If Claude omits the link, ask it to reopen the same review.
