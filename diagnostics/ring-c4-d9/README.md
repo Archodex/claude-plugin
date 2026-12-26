@@ -19,15 +19,31 @@ worker's configured proxy is elsewhere, so its plaintext CONNECT to the
 loopback receiver is intentionally rejected by SK_MSG. Keep both older
 fixtures for reproducing that result.
 
-For a hosted Protect verdict, use `guard-linux-direct-hosted` with
-`GUARD_RING_DIRECT_HOSTED=1` and `GUARD_RING_CLIENT` set to the same pinned
-`rustls-ring` executable. This uses the client's existing direct-TLS mode
-against the loopback receiver and sends a synthetic authenticated model POST.
-With `GUARD_RING_EXPECT_ALLOW` unset, it requires completed TLS and
-HelloRetryRequest, a failed client and zero application bytes. A matching
-Dogwood Ask and blocked dispatch must be checked separately in Archodex.
-The local no-network VM passed both the unprotected 276-byte control and the
-production agent's protected zero-byte Ask/dispatch check.
+Do not use `guard-linux-direct-hosted` for a hosted Protect verdict. Its
+receiver is born inside the protected tool cgroup; the accepted socket's
+reply is correctly dropped by the egress barrier. The no-network Linux
+regression measured `barrier_dropped` rising from 1 to 10 while the pinned
+client timed out after its first ClientHello.
+
+Policy v0.2.111 is a disposable diagnostic build with the same production
+agent and Mod adapter as v0.2.110. Its worker has a compile-time test-only
+receiver that starts only when `ARCHODEX_RING_DIAGNOSTIC=1` is set before
+SessionStart. After authenticated Configure, the coordinator starts one
+fixed loopback TLS server outside the protected tool tree. It writes a
+public CA and port to `/tmp/archodex-policy-0/ring-fixture.json`, and
+content-free handshake status to `ring-fixture.status`. The synthetic
+private key stays in memory. There is no forwarding. The receiver accepts
+one connection with bounded accept and I/O deadlines.
+
+Use `coordinator_check.py` with the decompressed, SHA-verified original
+`rustls-ring` image. The script verifies the image hash, launches the pinned
+client as a protected child, and prints only scope, TLS/HRR, byte count,
+Dogwood Ask and matched blocked dispatch results. A zero-byte result without
+TLS completion and both audit events is a failure. The local no-NIC x86_64
+fixture passed this exact topology with PID-matched Ask, blocked dispatch,
+TLS/HRR and zero application bytes. The normal-budget diagnostic worker
+SHA-256 is `18bb5dde82325cf3c748ec26b3692e40565a35f8cd1714cc3bbe73493781cc8e`;
+never publish the offline-fixture worker.
 
 Run `guard-linux-hosted-v2` with `GUARD_RING_HOSTED=1` and
 `GUARD_RING_CLIENT` set to the decompressed `rustls-ring` path. It starts a
