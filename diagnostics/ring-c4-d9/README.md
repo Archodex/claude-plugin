@@ -4,6 +4,14 @@ These are separate test binaries for the pinned x86_64 Rustls 0.23.40 / Ring
 0.17.14 image. They are not installed with the Archodex Policy plugin.
 `SHA256SUMS` covers both compressed files and the decompressed executables.
 
+`guard-linux-direct-stage-v3` keeps the direct-TLS test and its expected
+result unchanged. It adds a bounded, escaped diagnostic of the synthetic
+client's stderr and reports receiver handshake I/O and EOF/error stages.
+This distinguishes a failed C4/D9 handoff from a TLS or fixture error in
+the hosted comparison. It was checked in the no-NIC x86_64 VM: the baseline
+completed TLS/HRR with 276 valid request bytes, and the protected run
+completed TLS/HRR with a matching Dogwood Ask and zero application bytes.
+
 `guard-linux-hosted-v2` adds content-free stage diagnostics for the CONNECT
 read, reply, first TLS byte, TLS completion, and client exit. Use it for the
 loopback-proxy control with the same pinned `rustls-ring` client. The Cloud
