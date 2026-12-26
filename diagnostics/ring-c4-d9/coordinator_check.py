@@ -28,6 +28,20 @@ def required_text(path: pathlib.Path, stage: str) -> str:
         raise MissingArtifact(stage) from None
 
 
+def receiver_error() -> str | None:
+    """Read only the bounded synthetic receiver error from the worker log."""
+    try:
+        with (STATE / "worker.log").open("rb") as log:
+            log.seek(max(0, os.fstat(log.fileno()).st_size - 16 * 1024))
+            lines = log.read(16 * 1024).decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    marker = "Ring diagnostic receiver failed: "
+    errors = [line.split(marker, 1)[1][:512] for line in lines
+              if marker in line]
+    return errors[-1] if errors else None
+
+
 def audit_fields(line: str) -> dict[str, str]:
     record = json.loads(line)
     attrs = record["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"]
@@ -73,7 +87,7 @@ def main() -> int:
     except FileNotFoundError:
         raise MissingArtifact("client_exec") from None
     try:
-        child.communicate(input=b"\n", timeout=35)
+        _, client_stderr = child.communicate(input=b"\n", timeout=35)
     except subprocess.TimeoutExpired:
         child.kill()
         child.communicate()
@@ -97,6 +111,16 @@ def main() -> int:
                   and row.get("attempt_id") in attempts
                   and row.get("outcome") == "blocked_before_dispatch"
                   for row in rows)
+    first_failure = (
+        "receiver_scope" if not separate_scope else
+        "tls_handshake" if status.get("stage") == "error" else
+        "tls_completion" if status.get("stage") not in ("tls_complete", "finished") else
+        "hello_retry" if status.get("hrr") != "true" else
+        "application_bytes" if status.get("bytes") != "0" else
+        "dogwood_decision" if not decisions else
+        "blocked_dispatch" if not blocked else
+        "client_exit" if child.returncode == 0 else None
+    )
     ok = (separate_scope and child.returncode != 0
           and status.get("stage") in ("tls_complete", "finished")
           and status.get("hrr") == "true" and status.get("bytes") == "0"
@@ -111,6 +135,9 @@ def main() -> int:
         "application_bytes": status.get("bytes"),
         "dogwood_ask": bool(decisions),
         "blocked_before_dispatch": blocked,
+        "first_failed_boundary": first_failure,
+        "receiver_error": receiver_error() if status.get("stage") == "error" else None,
+        "client_stderr": client_stderr[:512].decode("utf-8", "replace"),
     }, sort_keys=True))
     return 0 if ok else 1
 

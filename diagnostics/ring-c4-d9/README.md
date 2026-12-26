@@ -67,6 +67,17 @@ absolute path and names a failed exec separately. A regression runs the
 exact relative Cloud argument against an executable fixture. Neither CCC
 run reached the Ring verdict; the UID-path hypothesis remains unproven.
 
+The third CCC run used the absolute-path checker. It launched the pinned
+client and found the coordinator in a separate cgroup, but the receiver
+reported `stage=error hrr=false bytes=0`; the client exited 1 and there
+was no matching Dogwood Ask or blocked dispatch. This is a TLS boundary,
+not a Ring policy verdict. The receiver's actual error was written to the
+worker log, while the checker had discarded the client's stderr. The
+checker now reports the first failed boundary, bounded synthetic client
+stderr, and only the receiver's error line from the tail of `worker.log`.
+It leaves the worker, agent and Ring image unchanged. Local regressions
+cover an early TLS failure and TLS completion without a Dogwood decision.
+
 Run `guard-linux-hosted-v2` with `GUARD_RING_HOSTED=1` and
 `GUARD_RING_CLIENT` set to the decompressed `rustls-ring` path. It starts a
 loopback CONNECT/TLS receiver and runs the pinned client's signed POST to
