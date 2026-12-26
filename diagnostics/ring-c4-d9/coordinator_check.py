@@ -46,8 +46,14 @@ def audit_fields(line: str) -> dict[str, str]:
 def main() -> int:
     if len(sys.argv) != 2:
         raise ValueError("expected pinned client path")
-    image = pathlib.Path(sys.argv[1])
-    if hashlib.sha256(image.read_bytes()).hexdigest() != PINNED:
+    # Popen must receive a path containing a directory. Path("./client")
+    # stringifies to "client", which would search PATH instead of cwd.
+    image = pathlib.Path(sys.argv[1]).resolve()
+    try:
+        image_bytes = image.read_bytes()
+    except FileNotFoundError:
+        raise MissingArtifact("client_image") from None
+    if hashlib.sha256(image_bytes).hexdigest() != PINNED:
         raise ValueError("Ring client image does not match pinned build")
     manifest = json.loads(required_text(STATE / "ring-fixture.json", "manifest"))
     port = int(manifest["port"])
@@ -57,12 +63,15 @@ def main() -> int:
         raise ValueError("diagnostic receiver is not ready")
     if not ca.is_file():
         raise MissingArtifact("ca")
-    child = subprocess.Popen(
-        [str(image), "client", str(port), str(ca)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    try:
+        child = subprocess.Popen(
+            [str(image), "client", str(port), str(ca)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    except FileNotFoundError:
+        raise MissingArtifact("client_exec") from None
     try:
         child.communicate(input=b"\n", timeout=35)
     except subprocess.TimeoutExpired:

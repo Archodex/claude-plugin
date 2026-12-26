@@ -57,6 +57,16 @@ whether its task flag, state directory, worker log and coordinator socket
 are present, without printing their contents. Run the focused
 `test_coordinator_check.py` regression before another hosted trial.
 
+The second CCC run used the corrected checker and again printed only
+`FileNotFoundError`, with no missing-artifact stage. The pinned image was
+downloaded and its hash passed. The actual failure was in the checker:
+`Path("./rustls-ring")` stringifies to the bare name `rustls-ring`, so
+`subprocess.Popen` searched `PATH` instead of running the verified file in
+the current directory. The checker now resolves the executable to an
+absolute path and names a failed exec separately. A regression runs the
+exact relative Cloud argument against an executable fixture. Neither CCC
+run reached the Ring verdict; the UID-path hypothesis remains unproven.
+
 Run `guard-linux-hosted-v2` with `GUARD_RING_HOSTED=1` and
 `GUARD_RING_CLIENT` set to the decompressed `rustls-ring` path. It starts a
 loopback CONNECT/TLS receiver and runs the pinned client's signed POST to

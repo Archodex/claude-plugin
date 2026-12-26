@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -45,6 +46,49 @@ class CoordinatorCheckTest(unittest.TestCase):
                 "worker_log_present": False,
                 "worker_socket_present": False,
             })
+
+    def test_cloud_relative_client_path_runs_from_cwd(self):
+        # The CCC prompt used ./rustls-ring. Path strips that prefix; the
+        # resulting bare filename must never be handed to Popen.
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            image = root / "rustls-ring"
+            image.write_text("#!/bin/sh\necho invoked > client-invoked\nexit 7\n")
+            image.chmod(0o755)
+            ca = root / "ring-fixture-ca.der"
+            ca.write_bytes(b"test CA")
+            (root / "ring-fixture.json").write_text(json.dumps({
+                "port": 443,
+                "ca": str(ca),
+                "coordinator_pid": os.getpid(),
+            }))
+            original_required_text = coordinator_check.required_text
+
+            def fixture_text(path, stage):
+                if stage == "task_cgroup":
+                    return "0::/protected"
+                if stage == "coordinator_cgroup":
+                    return "0::/coordinator"
+                return original_required_text(path, stage)
+
+            stderr = io.StringIO()
+            previous = os.getcwd()
+            try:
+                os.chdir(root)
+                with (mock.patch.object(coordinator_check, "STATE", root),
+                      mock.patch.object(coordinator_check, "PINNED",
+                                        hashlib.sha256(image.read_bytes()).hexdigest()),
+                      mock.patch.object(coordinator_check, "required_text", fixture_text),
+                      mock.patch.object(sys, "argv",
+                                        ["coordinator_check.py", "./rustls-ring"]),
+                      contextlib.redirect_stderr(stderr)):
+                    self.assertEqual(coordinator_check.run(), 2)
+            finally:
+                os.chdir(previous)
+            self.assertEqual((root / "client-invoked").read_text().strip(), "invoked")
+            result = json.loads(stderr.getvalue())
+            self.assertEqual(result["stage"], "receiver_status")
+            self.assertNotIn("cause", result)
 
 
 if __name__ == "__main__":
