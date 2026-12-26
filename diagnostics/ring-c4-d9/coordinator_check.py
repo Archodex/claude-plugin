@@ -3,13 +3,29 @@
 
 import hashlib
 import json
+import os
 import pathlib
 import subprocess
 import sys
 
 
-STATE = pathlib.Path("/tmp/archodex-policy-0")
+def state_dir(uid: int) -> pathlib.Path:
+    return pathlib.Path(f"/tmp/archodex-policy-{uid}")
+
+
+STATE = state_dir(os.geteuid())
 PINNED = "3f06302b970524800d2992ac1058687517e5dcb9da83679435a4c1b00ea1b6dd"
+
+
+class MissingArtifact(ValueError):
+    """A fixed, content-free name for the first missing fixture boundary."""
+
+
+def required_text(path: pathlib.Path, stage: str) -> str:
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        raise MissingArtifact(stage) from None
 
 
 def audit_fields(line: str) -> dict[str, str]:
@@ -33,12 +49,14 @@ def main() -> int:
     image = pathlib.Path(sys.argv[1])
     if hashlib.sha256(image.read_bytes()).hexdigest() != PINNED:
         raise ValueError("Ring client image does not match pinned build")
-    manifest = json.loads((STATE / "ring-fixture.json").read_text())
+    manifest = json.loads(required_text(STATE / "ring-fixture.json", "manifest"))
     port = int(manifest["port"])
     ca = pathlib.Path(manifest["ca"])
     owner = int(manifest["coordinator_pid"])
-    if not 0 < port < 65536 or ca.parent != STATE or not ca.is_file():
+    if not 0 < port < 65536 or ca.parent != STATE:
         raise ValueError("diagnostic receiver is not ready")
+    if not ca.is_file():
+        raise MissingArtifact("ca")
     child = subprocess.Popen(
         [str(image), "client", str(port), str(ca)],
         stdin=subprocess.PIPE,
@@ -52,13 +70,13 @@ def main() -> int:
         child.communicate()
         raise ValueError("Ring child deadline") from None
     # The child has exited; the parent task is in the same Protect cgroup.
-    parent_group = pathlib.Path("/proc/self/cgroup").read_text()
-    owner_group = pathlib.Path(f"/proc/{owner}/cgroup").read_text()
+    parent_group = required_text(pathlib.Path("/proc/self/cgroup"), "task_cgroup")
+    owner_group = required_text(pathlib.Path(f"/proc/{owner}/cgroup"), "coordinator_cgroup")
     separate_scope = parent_group != owner_group
     status = dict(part.split("=", 1) for part in
-                  (STATE / "ring-fixture.status").read_text().split())
+                  required_text(STATE / "ring-fixture.status", "receiver_status").split())
     rows = [audit_fields(line) for line in
-            (STATE / "policy.ndjson").read_text().splitlines()]
+            required_text(STATE / "policy.ndjson", "policy_audit").splitlines()]
     decisions = [row for row in rows if str(row.get("pid")) == str(child.pid)
                  and row.get("event") == "policy.decision"
                  and row.get("operation") == "http:POST"
@@ -88,10 +106,24 @@ def main() -> int:
     return 0 if ok else 1
 
 
-if __name__ == "__main__":
+def run() -> int:
     try:
-        sys.exit(main())
+        return main()
+    except MissingArtifact as error:
+        print(json.dumps({"ring_coordinator_check": "error",
+                          "stage": str(error),
+                          "checker_uid": os.geteuid(),
+                          "task_flag": os.getenv("ARCHODEX_RING_DIAGNOSTIC") == "1",
+                          "state_dir_present": STATE.is_dir(),
+                          "worker_log_present": (STATE / "worker.log").is_file(),
+                          "worker_socket_present": (STATE / "coordinator.sock").exists()}),
+              file=sys.stderr)
+        return 2
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(json.dumps({"ring_coordinator_check": "error",
                           "cause": type(error).__name__}), file=sys.stderr)
-        sys.exit(2)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(run())

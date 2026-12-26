@@ -30,7 +30,7 @@ agent and Mod adapter as v0.2.110. Its worker has a compile-time test-only
 receiver that starts only when `ARCHODEX_RING_DIAGNOSTIC=1` is set before
 SessionStart. After authenticated Configure, the coordinator starts one
 fixed loopback TLS server outside the protected tool tree. It writes a
-public CA and port to `/tmp/archodex-policy-0/ring-fixture.json`, and
+public CA and port to `/tmp/archodex-policy-<effective UID>/ring-fixture.json`, and
 content-free handshake status to `ring-fixture.status`. The synthetic
 private key stays in memory. There is no forwarding. The receiver accepts
 one connection with bounded accept and I/O deadlines.
@@ -44,6 +44,18 @@ fixture passed this exact topology with PID-matched Ask, blocked dispatch,
 TLS/HRR and zero application bytes. The normal-budget diagnostic worker
 SHA-256 is `18bb5dde82325cf3c748ec26b3692e40565a35f8cd1714cc3bbe73493781cc8e`;
 never publish the offline-fixture worker.
+
+The first CCC run downloaded and verified both files, then the checker
+reported only `FileNotFoundError` before any Ring verdict. The checker had
+hard-coded the root UID path, whereas the worker creates a directory for
+its effective UID; that mismatch is a possible cause, not yet confirmed
+in CCC. It now derives the path and reports the first missing
+artifact's fixed stage name and checker UID. This does not prove the Cloud
+worker received the diagnostic flag; a missing `manifest` in a later run
+remains a fixture/startup failure. For that case the checker also reports
+whether its task flag, state directory, worker log and coordinator socket
+are present, without printing their contents. Run the focused
+`test_coordinator_check.py` regression before another hosted trial.
 
 Run `guard-linux-hosted-v2` with `GUARD_RING_HOSTED=1` and
 `GUARD_RING_CLIENT` set to the decompressed `rustls-ring` path. It starts a
