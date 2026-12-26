@@ -6,8 +6,20 @@ These are separate test binaries for the pinned x86_64 Rustls 0.23.40 / Ring
 
 `guard-linux-hosted-v2` adds content-free stage diagnostics for the CONNECT
 read, reply, first TLS byte, TLS completion, and client exit. Use it for the
-hosted pre-TLS comparison with the same pinned `rustls-ring` client. Keep the
-original fixture for reproducing the first hosted result.
+loopback-proxy control with the same pinned `rustls-ring` client. The Cloud
+worker's configured proxy is elsewhere, so its plaintext CONNECT to the
+loopback receiver is intentionally rejected by SK_MSG. Keep both older
+fixtures for reproducing that result.
+
+For a hosted Protect verdict, use `guard-linux-direct-hosted` with
+`GUARD_RING_DIRECT_HOSTED=1` and `GUARD_RING_CLIENT` set to the same pinned
+`rustls-ring` executable. This uses the client's existing direct-TLS mode
+against the loopback receiver and sends a synthetic authenticated model POST.
+With `GUARD_RING_EXPECT_ALLOW` unset, it requires completed TLS and
+HelloRetryRequest, a failed client and zero application bytes. A matching
+Dogwood Ask and blocked dispatch must be checked separately in Archodex.
+The local no-network VM passed both the unprotected 276-byte control and the
+production agent's protected zero-byte Ask/dispatch check.
 
 Run `guard-linux-hosted-v2` with `GUARD_RING_HOSTED=1` and
 `GUARD_RING_CLIENT` set to the decompressed `rustls-ring` path. It starts a
