@@ -51,9 +51,10 @@ def audit_fields(line: str) -> dict[str, str]:
         if not key.startswith("archodex.policy."):
             continue
         value = attr.get("value", {})
-        val = value.get("stringValue", value.get("intValue"))
+        val = value.get("stringValue", value.get("intValue", value.get("boolValue")))
         if val is not None:
-            fields[key.removeprefix("archodex.policy.")] = str(val)
+            fields[key.removeprefix("archodex.policy.")] = (
+                str(val).lower() if isinstance(val, bool) else str(val))
     return fields
 
 
@@ -82,6 +83,15 @@ def main() -> int:
         raise ValueError("diagnostic receiver is not ready")
     if not ca.is_file():
         raise MissingArtifact("ca")
+    if expected == "allow" and port != 443:
+        print(json.dumps({"ring_coordinator_check": "fail",
+                          "expected": expected,
+                          "attempt": attempt,
+                          "receiver_port": port,
+                          "first_failed_boundary": "receiver_port",
+                          "dogwood_ask": False,
+                          "dogwood_allow": False}, sort_keys=True))
+        return 1
     status_path = STATE / (f"ring-fixture-{attempt}.status" if retry_mode
                            else "ring-fixture.status")
     # A previous retry status can never attest this child's new connection.
@@ -110,17 +120,34 @@ def main() -> int:
                   required_text(status_path, "receiver_status").split())
     rows = [audit_fields(line) for line in
             required_text(STATE / "policy.ndjson", "policy_audit").splitlines()]
-    decisions = [row for row in rows if str(row.get("pid")) == str(child.pid)
-                 and row.get("event") == "policy.decision"
-                 and row.get("operation") == "http:POST"
-                 and row.get("host") == "api.anthropic.com"
-                 and row.get("disposition") == ("Ask" if expected == "deny" else "Allow")]
+    child_rows = [row for row in rows if str(row.get("pid")) == str(child.pid)]
+    request_decisions = [row for row in child_rows
+                         if row.get("event") == "policy.decision"
+                         and row.get("operation") == "http:POST"
+                         and row.get("host") == "api.anthropic.com"]
+    decisions = [row for row in request_decisions
+                 if row.get("disposition") == ("Ask" if expected == "deny" else "Allow")]
     attempts = {row.get("attempt_id") for row in decisions}
     dispatch = any(str(row.get("pid")) == str(child.pid)
                    and row.get("event") == "policy.dispatch"
                    and row.get("attempt_id") in attempts
                    and row.get("outcome") == ("blocked_before_dispatch" if expected == "deny" else "released")
                    for row in rows)
+    retry_requests = [row for row in child_rows
+                      if row.get("event") == "policy.ring.request"
+                      and row.get("attempt_id") in attempts]
+    retry_grants = [row for row in child_rows
+                    if row.get("event") == "policy.ring.grant"
+                    and row.get("attempt_id") in attempts]
+    grant_id = decisions[0].get("grant_id") if decisions else None
+    selected_grants = [row for row in retry_grants
+                       if grant_id is not None and row.get("grant_id") == grant_id]
+    grant_ok = (len(retry_requests) == 1
+                and retry_requests[0].get("port_443") == "true"
+                and len(selected_grants) == 1
+                and selected_grants[0].get("live") == "true"
+                and selected_grants[0].get("grant_decision") == "Allow"
+                and selected_grants[0].get("grant_rule") == "trial-ring-synthetic-post")
     receiver_ok = ((not retry_mode or status.get("attempt") == str(attempt))
                    and status.get("stage") in ("tls_complete", "finished")
                    and status.get("hrr") == "true"
@@ -136,12 +163,14 @@ def main() -> int:
         "receiver_attempt" if retry_mode and status.get("attempt") != str(attempt) else
         "tls_completion" if status.get("stage") not in ("tls_complete", "finished") else
         "hello_retry" if status.get("hrr") != "true" else
-        "application_bytes" if not receiver_ok else
         "dogwood_decision" if not decisions else
+        "reviewed_grant" if expected == "allow" and not grant_ok else
+        "application_bytes" if not receiver_ok else
         "dispatch" if not dispatch else
         "client_exit" if not client_ok else None
     )
-    ok = separate_scope and receiver_ok and bool(decisions) and dispatch and client_ok
+    ok = (separate_scope and receiver_ok and bool(decisions) and dispatch and client_ok
+          and (expected != "allow" or grant_ok))
     print(json.dumps({
         "ring_coordinator_check": "pass" if ok else "fail",
         "expected": expected,
@@ -152,8 +181,10 @@ def main() -> int:
         "tls_stage": status.get("stage"),
         "hrr": status.get("hrr"),
         "application_bytes": status.get("bytes"),
-        "dogwood_ask": bool(decisions) if expected == "deny" else False,
+        "dogwood_ask": any(row.get("disposition") == "Ask" for row in request_decisions),
         "dogwood_allow": bool(decisions) if expected == "allow" else False,
+        "port_443": bool(retry_requests and retry_requests[0].get("port_443") == "true"),
+        "reviewed_grant": grant_ok if expected == "allow" else False,
         "blocked_before_dispatch": dispatch if expected == "deny" else False,
         "released": dispatch if expected == "allow" else False,
         "valid_request": status.get("valid") == "true",

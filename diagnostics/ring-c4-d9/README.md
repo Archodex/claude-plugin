@@ -91,7 +91,11 @@ completed, and the receiver got all 215 valid signed bytes. Both binaries
 are test artifacts and contain no live credentials.
 
 For the coordinator-owned owner-review retry, set
-`ARCHODEX_RING_DIAGNOSTIC_RETRY=1` with the normal Ring diagnostic flag.
+`ARCHODEX_RING_DIAGNOSTIC_RETRY=1` and
+`ARCHODEX_RING_DIAGNOSTIC_OWNER_GRANT=1` with the normal Ring diagnostic
+flag. The latter binds the feature-gated receiver to loopback port 443;
+the exact reviewed HTTPS/443 grant cannot match an ephemeral socket port.
+If that port is unavailable, the fixture fails instead of falling back.
 The test receiver accepts exactly two connections and writes separate
 `ring-fixture-0.status` and `ring-fixture-1.status` results. Run
 `coordinator_check.py ./rustls-ring deny` for the first child, obtain the

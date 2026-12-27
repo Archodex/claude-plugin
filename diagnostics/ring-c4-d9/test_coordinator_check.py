@@ -15,7 +15,10 @@ import coordinator_check
 
 
 class CoordinatorCheckTest(unittest.TestCase):
-    def run_allow_fixture(self, *, status, disposition="Allow", outcome="released"):
+    def run_allow_fixture(self, *, status, disposition="Allow", outcome="released",
+                          port=443, port443=True, grant_live=True,
+                          grant_decision="Allow", grant_rule="trial-ring-synthetic-post",
+                          grant_id="g1", extra_grant=False):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)
             image = root / "rustls-ring"
@@ -23,7 +26,7 @@ class CoordinatorCheckTest(unittest.TestCase):
             ca = root / "ring-fixture-ca.der"
             ca.write_bytes(b"test CA")
             (root / "ring-fixture.json").write_text(json.dumps({
-                "port": 443, "ca": str(ca), "coordinator_pid": os.getpid(),
+                "port": port, "ca": str(ca), "coordinator_pid": os.getpid(),
             }))
             # This valid old result must be removed before the new child.
             (root / "ring-fixture-1.status").write_text(
@@ -41,12 +44,20 @@ class CoordinatorCheckTest(unittest.TestCase):
                              "operation": "http:POST", "host": "api.anthropic.com", **fields}
                     return json.dumps({"resourceSpans": [{"scopeSpans": [{"spans": [{
                         "attributes": [{"key": "archodex.policy." + key,
-                                        "value": {"stringValue": value}}
+                                        "value": ({"boolValue": value} if isinstance(value, bool)
+                                                  else {"stringValue": value})}
                                        for key, value in attrs.items()]
                     }]}]}]})
-                (root / "policy.ndjson").write_text(
-                    row("policy.decision", disposition=disposition) + "\n" +
-                    row("policy.dispatch", outcome=outcome) + "\n")
+                audit = (
+                    row("policy.decision", disposition=disposition, grant_id=grant_id) + "\n" +
+                    row("policy.dispatch", outcome=outcome) + "\n" +
+                    row("policy.ring.request", port_443=port443) + "\n" +
+                    row("policy.ring.grant", grant_id=grant_id, live=grant_live,
+                        grant_decision=grant_decision, grant_rule=grant_rule) + "\n")
+                if extra_grant:
+                    audit += row("policy.ring.grant", grant_id="unrelated", live=True,
+                                 grant_decision="Ask", grant_rule="default-public-authenticated") + "\n"
+                (root / "policy.ndjson").write_text(audit)
                 return b"PASS ARCHODEX_TLS_RESPONSE_SENTINEL\n", b""
 
             child.communicate.side_effect = complete
@@ -76,7 +87,39 @@ class CoordinatorCheckTest(unittest.TestCase):
         self.assertEqual(fields["ring_coordinator_check"], "pass")
         self.assertTrue(fields["dogwood_allow"])
         self.assertTrue(fields["released"])
+        self.assertTrue(fields["port_443"])
+        self.assertTrue(fields["reviewed_grant"])
         self.assertTrue(fields["response_verified"])
+
+    def test_ephemeral_receiver_port_refuses_allow_before_launch(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n", port=42481)
+        self.assertEqual(result, 1)
+        self.assertEqual(fields["first_failed_boundary"], "receiver_port")
+        self.assertEqual(fields["receiver_port"], 42481)
+
+    def test_allow_reports_actual_ask_and_fails(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=tls_complete hrr=true bytes=0 valid=false\n",
+            disposition="Ask", outcome="blocked_before_dispatch")
+        self.assertEqual(result, 1)
+        self.assertTrue(fields["dogwood_ask"])
+        self.assertFalse(fields["dogwood_allow"])
+        self.assertEqual(fields["first_failed_boundary"], "dogwood_decision")
+
+    def test_allow_requires_live_matching_reviewed_grant(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n",
+            grant_live=False)
+        self.assertEqual(result, 1)
+        self.assertEqual(fields["first_failed_boundary"], "reviewed_grant")
+
+    def test_unrelated_active_grant_does_not_mask_reviewed_grant(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n",
+            extra_grant=True)
+        self.assertEqual(result, 0)
+        self.assertTrue(fields["reviewed_grant"])
 
     def test_old_receiver_status_cannot_attest_retry(self):
         result, fields = self.run_allow_fixture(status=None)
