@@ -58,8 +58,13 @@ def audit_fields(line: str) -> dict[str, str]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        raise ValueError("expected pinned client path")
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("deny", "allow")):
+        raise ValueError("expected pinned client path and optional deny or allow")
+    expected = sys.argv[2] if len(sys.argv) == 3 else "deny"
+    retry_mode = os.getenv("ARCHODEX_RING_DIAGNOSTIC_RETRY") == "1"
+    attempt = 0 if expected == "deny" else 1
+    if expected == "allow" and not retry_mode:
+        raise ValueError("allow check requires the two-attempt receiver")
     # Popen must receive a path containing a directory. Path("./client")
     # stringifies to "client", which would search PATH instead of cwd.
     image = pathlib.Path(sys.argv[1]).resolve()
@@ -77,6 +82,11 @@ def main() -> int:
         raise ValueError("diagnostic receiver is not ready")
     if not ca.is_file():
         raise MissingArtifact("ca")
+    status_path = STATE / (f"ring-fixture-{attempt}.status" if retry_mode
+                           else "ring-fixture.status")
+    # A previous retry status can never attest this child's new connection.
+    if retry_mode:
+        status_path.unlink(missing_ok=True)
     try:
         child = subprocess.Popen(
             [str(image), "client", str(port), str(ca)],
@@ -87,7 +97,7 @@ def main() -> int:
     except FileNotFoundError:
         raise MissingArtifact("client_exec") from None
     try:
-        _, client_stderr = child.communicate(input=b"\n", timeout=35)
+        client_stdout, client_stderr = child.communicate(input=b"\n", timeout=35)
     except subprocess.TimeoutExpired:
         child.kill()
         child.communicate()
@@ -97,44 +107,57 @@ def main() -> int:
     owner_group = required_text(pathlib.Path(f"/proc/{owner}/cgroup"), "coordinator_cgroup")
     separate_scope = parent_group != owner_group
     status = dict(part.split("=", 1) for part in
-                  required_text(STATE / "ring-fixture.status", "receiver_status").split())
+                  required_text(status_path, "receiver_status").split())
     rows = [audit_fields(line) for line in
             required_text(STATE / "policy.ndjson", "policy_audit").splitlines()]
     decisions = [row for row in rows if str(row.get("pid")) == str(child.pid)
                  and row.get("event") == "policy.decision"
                  and row.get("operation") == "http:POST"
                  and row.get("host") == "api.anthropic.com"
-                 and row.get("disposition") == "Ask"]
+                 and row.get("disposition") == ("Ask" if expected == "deny" else "Allow")]
     attempts = {row.get("attempt_id") for row in decisions}
-    blocked = any(str(row.get("pid")) == str(child.pid)
-                  and row.get("event") == "policy.dispatch"
-                  and row.get("attempt_id") in attempts
-                  and row.get("outcome") == "blocked_before_dispatch"
-                  for row in rows)
+    dispatch = any(str(row.get("pid")) == str(child.pid)
+                   and row.get("event") == "policy.dispatch"
+                   and row.get("attempt_id") in attempts
+                   and row.get("outcome") == ("blocked_before_dispatch" if expected == "deny" else "released")
+                   for row in rows)
+    receiver_ok = ((not retry_mode or status.get("attempt") == str(attempt))
+                   and status.get("stage") in ("tls_complete", "finished")
+                   and status.get("hrr") == "true"
+                   and (status.get("bytes") == "0" if expected == "deny" else
+                        status.get("stage") == "finished" and status.get("bytes") == "276"
+                        and status.get("valid") == "true"))
+    client_ok = (child.returncode != 0 if expected == "deny" else
+                 child.returncode == 0 and
+                 b"PASS ARCHODEX_TLS_RESPONSE_SENTINEL" in client_stdout)
     first_failure = (
         "receiver_scope" if not separate_scope else
         "tls_handshake" if status.get("stage") == "error" else
+        "receiver_attempt" if retry_mode and status.get("attempt") != str(attempt) else
         "tls_completion" if status.get("stage") not in ("tls_complete", "finished") else
         "hello_retry" if status.get("hrr") != "true" else
-        "application_bytes" if status.get("bytes") != "0" else
+        "application_bytes" if not receiver_ok else
         "dogwood_decision" if not decisions else
-        "blocked_dispatch" if not blocked else
-        "client_exit" if child.returncode == 0 else None
+        "dispatch" if not dispatch else
+        "client_exit" if not client_ok else None
     )
-    ok = (separate_scope and child.returncode != 0
-          and status.get("stage") in ("tls_complete", "finished")
-          and status.get("hrr") == "true" and status.get("bytes") == "0"
-          and bool(decisions) and blocked)
+    ok = separate_scope and receiver_ok and bool(decisions) and dispatch and client_ok
     print(json.dumps({
         "ring_coordinator_check": "pass" if ok else "fail",
+        "expected": expected,
+        "attempt": attempt if retry_mode else None,
         "child_pid": child.pid,
         "client_exit": child.returncode,
         "separate_scope": separate_scope,
         "tls_stage": status.get("stage"),
         "hrr": status.get("hrr"),
         "application_bytes": status.get("bytes"),
-        "dogwood_ask": bool(decisions),
-        "blocked_before_dispatch": blocked,
+        "dogwood_ask": bool(decisions) if expected == "deny" else False,
+        "dogwood_allow": bool(decisions) if expected == "allow" else False,
+        "blocked_before_dispatch": dispatch if expected == "deny" else False,
+        "released": dispatch if expected == "allow" else False,
+        "valid_request": status.get("valid") == "true",
+        "response_verified": b"PASS ARCHODEX_TLS_RESPONSE_SENTINEL" in client_stdout,
         "first_failed_boundary": first_failure,
         "receiver_error": receiver_error() if status.get("stage") == "error" else None,
         "client_stderr": client_stderr[:512].decode("utf-8", "replace"),

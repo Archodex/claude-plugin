@@ -15,6 +15,87 @@ import coordinator_check
 
 
 class CoordinatorCheckTest(unittest.TestCase):
+    def run_allow_fixture(self, *, status, disposition="Allow", outcome="released"):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            image = root / "rustls-ring"
+            image.write_bytes(b"pinned Ring client")
+            ca = root / "ring-fixture-ca.der"
+            ca.write_bytes(b"test CA")
+            (root / "ring-fixture.json").write_text(json.dumps({
+                "port": 443, "ca": str(ca), "coordinator_pid": os.getpid(),
+            }))
+            # This valid old result must be removed before the new child.
+            (root / "ring-fixture-1.status").write_text(
+                "attempt=1 stage=finished hrr=true bytes=276 valid=true\n")
+            (root / "policy.ndjson").write_text("")
+            child = mock.Mock(pid=31337, returncode=0)
+
+            def complete(*, input, timeout):
+                self.assertEqual(input, b"\n")
+                self.assertEqual(timeout, 35)
+                if status is not None:
+                    (root / "ring-fixture-1.status").write_text(status)
+                def row(event, **fields):
+                    attrs = {"event": event, "pid": "31337", "attempt_id": "a1",
+                             "operation": "http:POST", "host": "api.anthropic.com", **fields}
+                    return json.dumps({"resourceSpans": [{"scopeSpans": [{"spans": [{
+                        "attributes": [{"key": "archodex.policy." + key,
+                                        "value": {"stringValue": value}}
+                                       for key, value in attrs.items()]
+                    }]}]}]})
+                (root / "policy.ndjson").write_text(
+                    row("policy.decision", disposition=disposition) + "\n" +
+                    row("policy.dispatch", outcome=outcome) + "\n")
+                return b"PASS ARCHODEX_TLS_RESPONSE_SENTINEL\n", b""
+
+            child.communicate.side_effect = complete
+            original_required_text = coordinator_check.required_text
+            def fixture_text(path, stage):
+                if stage == "task_cgroup":
+                    return "0::/protected"
+                if stage == "coordinator_cgroup":
+                    return "0::/coordinator"
+                return original_required_text(path, stage)
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with (mock.patch.object(coordinator_check, "STATE", root),
+                  mock.patch.object(coordinator_check, "PINNED",
+                                    hashlib.sha256(image.read_bytes()).hexdigest()),
+                  mock.patch.object(coordinator_check, "required_text", fixture_text),
+                  mock.patch.object(coordinator_check.subprocess, "Popen", return_value=child),
+                  mock.patch.dict(os.environ, {"ARCHODEX_RING_DIAGNOSTIC_RETRY": "1"}),
+                  mock.patch.object(sys, "argv", ["coordinator_check.py", str(image), "allow"]),
+                  contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr)):
+                result = coordinator_check.run()
+            return result, json.loads(stdout.getvalue() or stderr.getvalue())
+
+    def test_approved_retry_requires_full_receiver_and_released_dispatch(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n")
+        self.assertEqual(result, 0)
+        self.assertEqual(fields["ring_coordinator_check"], "pass")
+        self.assertTrue(fields["dogwood_allow"])
+        self.assertTrue(fields["released"])
+        self.assertTrue(fields["response_verified"])
+
+    def test_old_receiver_status_cannot_attest_retry(self):
+        result, fields = self.run_allow_fixture(status=None)
+        self.assertEqual(result, 2)
+        self.assertEqual(fields["stage"], "receiver_status")
+
+    def test_wrong_attempt_status_is_not_accepted(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=0 stage=finished hrr=true bytes=276 valid=true\n")
+        self.assertEqual(result, 1)
+        self.assertEqual(fields["first_failed_boundary"], "receiver_attempt")
+
+    def test_denied_dispatch_cannot_attest_approved_retry(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n",
+            disposition="Ask", outcome="blocked_before_dispatch")
+        self.assertEqual(result, 1)
+        self.assertEqual(fields["first_failed_boundary"], "dogwood_decision")
+
     def run_client_fixture(self, root, *, status=None, worker_error=None):
         image = root / "rustls-ring"
         image.write_text("#!/bin/sh\n"

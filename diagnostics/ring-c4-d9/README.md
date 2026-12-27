@@ -89,3 +89,16 @@ The caller must apply a one-shot deadline to the command.
 The local no-NIC control passed without Protect: TLS and HelloRetryRequest
 completed, and the receiver got all 215 valid signed bytes. Both binaries
 are test artifacts and contain no live credentials.
+
+For the coordinator-owned owner-review retry, set
+`ARCHODEX_RING_DIAGNOSTIC_RETRY=1` with the normal Ring diagnostic flag.
+The test receiver accepts exactly two connections and writes separate
+`ring-fixture-0.status` and `ring-fixture-1.status` results. Run
+`coordinator_check.py ./rustls-ring deny` for the first child, obtain the
+authenticated temporary Dogwood approval, then run
+`coordinator_check.py ./rustls-ring allow` in the same protected
+conversation. The second check requires its own PID-matched Allow and
+released dispatch, TLS/HRR, a valid complete 276-byte request at the
+receiver, and the verified synthetic response. A stale result or the
+first child's decision cannot satisfy it. Each checker invocation has a
+35-second child deadline; bound the entire Cloud task separately.
