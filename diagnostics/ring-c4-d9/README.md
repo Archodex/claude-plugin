@@ -106,3 +106,15 @@ released dispatch, TLS/HRR, a valid complete 276-byte request at the
 receiver, and the verified synthetic response. A stale result or the
 first child's decision cannot satisfy it. Each checker invocation has a
 35-second child deadline; bound the entire Cloud task separately.
+
+The v0.2.119 CCC owner retry completed TLS/HRR and delivered the full
+276-byte request after approval, but this check falsely reported
+`reviewed_grant=false`: it required the local fixture's rule ID
+`trial-ring-synthetic-post`, while the reviewed Cloud rule was
+`c4d9-allow-messages-post`. The corrected check matches the selected live
+grant's rule ID to the actual Dogwood decision for the same child PID,
+attempt and grant ID. It rejects multiple decisions for the pinned
+one-request client and reports only content-free join fields. The
+archived run did not print those fields, so a new bounded run is needed
+to establish the grant provenance in CCC. The agent, worker and Mod
+adapter are unchanged by this checker correction.

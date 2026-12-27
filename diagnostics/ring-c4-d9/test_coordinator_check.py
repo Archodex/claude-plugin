@@ -16,9 +16,11 @@ import coordinator_check
 
 class CoordinatorCheckTest(unittest.TestCase):
     def run_allow_fixture(self, *, status, disposition="Allow", outcome="released",
-                          port=443, port443=True, grant_live=True,
+                          port=443, port443=True, path_messages=True,
+                          grant_live=True,
                           grant_decision="Allow", grant_rule="trial-ring-synthetic-post",
-                          grant_id="g1", extra_grant=False):
+                          grant_id="g1", decision_rule="trial-ring-synthetic-post",
+                          extra_grant=False, extra_decision=False):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)
             image = root / "rustls-ring"
@@ -49,14 +51,21 @@ class CoordinatorCheckTest(unittest.TestCase):
                                        for key, value in attrs.items()]
                     }]}]}]})
                 audit = (
-                    row("policy.decision", disposition=disposition, grant_id=grant_id) + "\n" +
+                    row("policy.decision", disposition=disposition, grant_id=grant_id,
+                        rule_id=decision_rule) + "\n" +
                     row("policy.dispatch", outcome=outcome) + "\n" +
-                    row("policy.ring.request", port_443=port443) + "\n" +
+                    row("policy.ring.request", scheme_https=True,
+                        port_443=port443, path_messages=path_messages,
+                        method_post=True) + "\n" +
                     row("policy.ring.grant", grant_id=grant_id, live=grant_live,
                         grant_decision=grant_decision, grant_rule=grant_rule) + "\n")
                 if extra_grant:
                     audit += row("policy.ring.grant", grant_id="unrelated", live=True,
                                  grant_decision="Ask", grant_rule="default-public-authenticated") + "\n"
+                if extra_decision:
+                    audit += row("policy.decision", attempt_id="a2", disposition="Ask",
+                                 grant_id="unrelated",
+                                 rule_id="default-public-authenticated") + "\n"
                 (root / "policy.ndjson").write_text(audit)
                 return b"PASS ARCHODEX_TLS_RESPONSE_SENTINEL\n", b""
 
@@ -120,6 +129,42 @@ class CoordinatorCheckTest(unittest.TestCase):
             extra_grant=True)
         self.assertEqual(result, 0)
         self.assertTrue(fields["reviewed_grant"])
+
+    def test_hosted_owner_rule_name_attests_same_grant(self):
+        # CCC v0.2.119 approved this rule, while the older local fixture
+        # used trial-ring-synthetic-post. The grant and decision must match
+        # by identity, not by the local fixture's rule spelling.
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n",
+            grant_rule="c4d9-allow-messages-post",
+            decision_rule="c4d9-allow-messages-post")
+        self.assertEqual(result, 0)
+        self.assertTrue(fields["reviewed_grant"])
+
+    def test_other_rule_cannot_attest_reviewed_grant(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n",
+            grant_rule="other-permit",
+            decision_rule="c4d9-allow-messages-post")
+        self.assertEqual(result, 1)
+        self.assertEqual(fields["first_failed_boundary"], "reviewed_grant")
+
+    def test_other_route_cannot_attest_reviewed_grant(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n",
+            grant_rule="c4d9-allow-messages-post",
+            decision_rule="c4d9-allow-messages-post",
+            path_messages=False)
+        self.assertEqual(result, 1)
+        self.assertEqual(fields["first_failed_boundary"], "reviewed_grant")
+
+    def test_second_decision_cannot_attest_one_request_client(self):
+        result, fields = self.run_allow_fixture(
+            status="attempt=1 stage=finished hrr=true bytes=276 valid=true\n",
+            extra_decision=True)
+        self.assertEqual(result, 1)
+        self.assertEqual(fields["decision_count"], 2)
+        self.assertEqual(fields["first_failed_boundary"], "dogwood_decision")
 
     def test_old_receiver_status_cannot_attest_retry(self):
         result, fields = self.run_allow_fixture(status=None)

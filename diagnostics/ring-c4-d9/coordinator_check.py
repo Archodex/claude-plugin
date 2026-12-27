@@ -125,29 +125,39 @@ def main() -> int:
                          if row.get("event") == "policy.decision"
                          and row.get("operation") == "http:POST"
                          and row.get("host") == "api.anthropic.com"]
-    decisions = [row for row in request_decisions
-                 if row.get("disposition") == ("Ask" if expected == "deny" else "Allow")]
-    attempts = {row.get("attempt_id") for row in decisions}
-    dispatch = any(str(row.get("pid")) == str(child.pid)
-                   and row.get("event") == "policy.dispatch"
-                   and row.get("attempt_id") in attempts
-                   and row.get("outcome") == ("blocked_before_dispatch" if expected == "deny" else "released")
-                   for row in rows)
+    # This pinned client makes one application request. Never join a
+    # decision, grant, and dispatch from separate attempts of the child.
+    decision = request_decisions[0] if (len(request_decisions) == 1
+                                      and request_decisions[0].get("disposition") ==
+                                      ("Ask" if expected == "deny" else "Allow")) else None
+    attempt_id = decision.get("attempt_id") if decision else None
+    matching_dispatch = [row for row in rows
+                         if str(row.get("pid")) == str(child.pid)
+                         and row.get("event") == "policy.dispatch"
+                         and row.get("attempt_id") == attempt_id
+                         and row.get("outcome") == ("blocked_before_dispatch" if expected == "deny" else "released")]
+    dispatch = attempt_id is not None and len(matching_dispatch) == 1
     retry_requests = [row for row in child_rows
                       if row.get("event") == "policy.ring.request"
-                      and row.get("attempt_id") in attempts]
+                      and row.get("attempt_id") == attempt_id]
     retry_grants = [row for row in child_rows
                     if row.get("event") == "policy.ring.grant"
-                    and row.get("attempt_id") in attempts]
-    grant_id = decisions[0].get("grant_id") if decisions else None
+                    and row.get("attempt_id") == attempt_id]
+    grant_id = decision.get("grant_id") if decision else None
+    decision_rule = decision.get("rule_id") if decision else None
     selected_grants = [row for row in retry_grants
                        if grant_id is not None and row.get("grant_id") == grant_id]
-    grant_ok = (len(retry_requests) == 1
+    grant_ok = (bool(grant_id)
+                and len(retry_requests) == 1
+                and retry_requests[0].get("scheme_https") == "true"
                 and retry_requests[0].get("port_443") == "true"
+                and retry_requests[0].get("path_messages") == "true"
+                and retry_requests[0].get("method_post") == "true"
+                and bool(decision_rule)
                 and len(selected_grants) == 1
                 and selected_grants[0].get("live") == "true"
                 and selected_grants[0].get("grant_decision") == "Allow"
-                and selected_grants[0].get("grant_rule") == "trial-ring-synthetic-post")
+                and selected_grants[0].get("grant_rule") == decision_rule)
     receiver_ok = ((not retry_mode or status.get("attempt") == str(attempt))
                    and status.get("stage") in ("tls_complete", "finished")
                    and status.get("hrr") == "true"
@@ -163,13 +173,13 @@ def main() -> int:
         "receiver_attempt" if retry_mode and status.get("attempt") != str(attempt) else
         "tls_completion" if status.get("stage") not in ("tls_complete", "finished") else
         "hello_retry" if status.get("hrr") != "true" else
-        "dogwood_decision" if not decisions else
+        "dogwood_decision" if decision is None else
         "reviewed_grant" if expected == "allow" and not grant_ok else
         "application_bytes" if not receiver_ok else
         "dispatch" if not dispatch else
         "client_exit" if not client_ok else None
     )
-    ok = (separate_scope and receiver_ok and bool(decisions) and dispatch and client_ok
+    ok = (separate_scope and receiver_ok and decision is not None and dispatch and client_ok
           and (expected != "allow" or grant_ok))
     print(json.dumps({
         "ring_coordinator_check": "pass" if ok else "fail",
@@ -182,9 +192,18 @@ def main() -> int:
         "hrr": status.get("hrr"),
         "application_bytes": status.get("bytes"),
         "dogwood_ask": any(row.get("disposition") == "Ask" for row in request_decisions),
-        "dogwood_allow": bool(decisions) if expected == "allow" else False,
+        "dogwood_allow": decision is not None if expected == "allow" else False,
         "port_443": bool(retry_requests and retry_requests[0].get("port_443") == "true"),
         "reviewed_grant": grant_ok if expected == "allow" else False,
+        "decision_attempt_id": attempt_id,
+        "decision_rule_id": decision_rule,
+        "decision_grant_id": grant_id,
+        "decision_count": len(request_decisions),
+        "request_probe_count": len(retry_requests),
+        "selected_grant_probe_count": len(selected_grants),
+        "selected_grant_rule_id": selected_grants[0].get("grant_rule") if len(selected_grants) == 1 else None,
+        "selected_grant_live": selected_grants[0].get("live") if len(selected_grants) == 1 else None,
+        "selected_grant_decision": selected_grants[0].get("grant_decision") if len(selected_grants) == 1 else None,
         "blocked_before_dispatch": dispatch if expected == "deny" else False,
         "released": dispatch if expected == "allow" else False,
         "valid_request": status.get("valid") == "true",
