@@ -1,5 +1,7 @@
 let pending
 const faultTag = Symbol('archodex-enrollment-fault')
+// Keep this in sync with ArchodexPolicy's .mcp.json endpoint.
+const policyReviewOrigin = 'https://policy-mcp.chase.dev.servicearch.com'
 
 // Only these fixed labels may reach the Mod UI. Never print an exception,
 // connector reply, worker stderr, or enrollment material.
@@ -78,7 +80,6 @@ export async function enroll($, budgetMs = 25000) {
   let token
   let stage = 'worker'
   let policy = false
-  let enrolled = false
   const policyExtraBudgetMs = 15000
   let deadline = Date.now() + budgetMs
   try {
@@ -148,10 +149,6 @@ export async function enroll($, budgetMs = 25000) {
       try { $.ui.log('Archodex startup probe: Configure reply') } catch {}
     }
     if (ready.enrolled === true) {
-      if (policy) {
-        try { $.ui.log('Archodex startup probe: enrolled frame') } catch {}
-      }
-      enrolled = true
       return true
     }
     const known = [
@@ -227,10 +224,7 @@ export async function enroll($, budgetMs = 25000) {
     try { $.ui.log('Archodex enrollment failed at ' + stage + detail) } catch {}
     return false
   } finally {
-    // Diagnostic Policy build: keep the helper's process tree alive after a
-    // failed enrollment until this bounded Cloud task ends. A 12-second
-    // witness will show whether process.close erased its descendants.
-    if (token && (!policy || enrolled)) {
+    if (token) {
       try { await bounded($.process.close({token}), Date.now() + 2000) } catch {}
     }
   }
@@ -259,7 +253,8 @@ function reviewUrlFromResult(reply) {
     if (typeof data?.review_url !== 'string') continue
     try {
       const url = new URL(data.review_url)
-      if (url.protocol === 'https:' && url.pathname === '/review' && url.searchParams.has('ticket')) {
+      if (url.origin === policyReviewOrigin && !url.username && !url.password &&
+          url.pathname === '/review' && url.searchParams.get('ticket')) {
         return data.review_url
       }
     } catch {}
@@ -270,14 +265,12 @@ export function register(on) {
   on('session.start', async ($, event, next) => {
     pending = enroll($)
     await pending
-    try { $.ui.log('Archodex startup probe: session continue') } catch {}
     return next(event)
   })
   // This precedes the fail-closed UserPromptSubmit command hook. A failed
   // session.start attempt cannot wait for Bash: that hook blocks Bash first.
   on('prompt.submit', async ($, event, next) => {
     await retryIfNeeded($)
-    try { $.ui.log('Archodex startup probe: prompt continue') } catch {}
     return next(event)
   })
   // $.mcp.call can itself cause a tool event. Never wait on our own enrollment.
